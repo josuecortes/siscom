@@ -36,7 +36,7 @@ RSpec.describe "Equipamentos: lista, cadastro e edição" do
 
     it "cadastra na própria unidade, em maiúsculas, e o cadastro entra no histórico" do
       get new_equipamentos_item_path
-      expect(response.body).to include("Cadastrar equipamento", "Um kit (várias peças)", 'value="NUINFO - NÚCLEO DE INFORMÁTICA"', "Peças do kit")
+      expect(response.body).to include("Cadastrar equipamento", "Um kit (várias peças)", 'value="NUINFO - NÚCLEO DE INFORMÁTICA"', "Peças do kit", "Gerar identificação")
 
       post equipamentos_itens_path, params: { modo: "individual", item: dados.merge(rh_unidade_id: nuinfo.id) }
 
@@ -59,6 +59,16 @@ RSpec.describe "Equipamentos: lista, cadastro e edição" do
       expect(Equipamentos::Item.count).to eq(2)
     end
 
+    it "não aceita outra identificação que já existe e pede para gerar outra" do
+      monitor.update!(outra_identificacao: "ABC12XYZ")
+
+      post equipamentos_itens_path, params: { modo: "individual", item: dados.merge(rh_unidade_id: nuinfo.id, outra_identificacao: "abc12xyz") }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include("Outra identificação já está em outro equipamento. Gere outra identificação e salve de novo.")
+      expect(Equipamentos::Item.where(numero_serial: "SN-123")).to be_none
+    end
+
     it "cadastra um kit: todas as peças com o mesmo código, ou nenhuma" do
       pecas = { "0" => { tipo_equipamento: "Gabinete", marca: "Dell", modelo: "Optiplex", numero_patrimonio: "PAT010" },
                 "1" => { tipo_equipamento: "Monitor", marca: "Dell", modelo: "P2419H", numero_serial: "SN-M1" }, "2" => { tipo_equipamento: "", marca: "" } }
@@ -73,6 +83,16 @@ RSpec.describe "Equipamentos: lista, cadastro e edição" do
       novas = Equipamentos::Item.where(identificacao_kit: "LABORATÓRIO 2, MESA 5")
       expect(novas.pluck(:tipo_equipamento, :contrato)).to contain_exactly([ "Gabinete", "012/2025" ], [ "Monitor", "012/2025" ])
       expect(novas.pluck(:codigo_kit).uniq).to match([ /\AKIT-\d{6}\z/ ])
+    end
+
+    it "não grava o kit quando duas peças repetem a outra identificação" do
+      pecas = { "0" => { tipo_equipamento: "Gabinete", marca: "Dell", modelo: "Optiplex", outra_identificacao: "XYZ12345" },
+                "1" => { tipo_equipamento: "Monitor", marca: "Dell", modelo: "P2419H", outra_identificacao: "xyz12345" } }
+
+      post equipamentos_itens_path, params: { modo: "kit", kit: { identificacao_kit: "Sala 1", rh_unidade_id: nuinfo.id }, pecas: pecas }
+
+      expect(response.body).to include("XYZ12345 está em mais de uma peça do kit. Gere outra identificação e salve de novo.")
+      expect(Equipamentos::Item.count).to eq(2)
     end
 
     it "a edição fica registrada: quem mudou e o que mudou, no histórico do equipamento e na auditoria" do
@@ -133,15 +153,52 @@ RSpec.describe "Equipamentos: lista, cadastro e edição" do
     it "vê todas as unidades, filtra e exporta o Excel com os mesmos filtros" do
       get equipamentos_itens_path
       todos = nomes
+      botao = Nokogiri::HTML(response.body).at_css("button[title='Exportar Excel']")
       filtrar = ->(filtros) { get(equipamentos_itens_path, params: filtros) && nomes }
 
       expect(todos).to contain_exactly("Monitor DELL P2419H", "Notebook LENOVO T14")
+      expect(botao.to_h.slice("type", "form", "formaction", "formmethod", "data-turbo")).to eq("type" => "submit", "form" => "filtros_de_equipamentos", "formaction" => "/equipamentos/itens.xlsx",
+                                                                                                "formmethod" => "get", "data-turbo" => "false")
       expect([ filtrar.call(q: "lenovo"), filtrar.call(tipo_equipamento: "Monitor"), filtrar.call(unidade_id: asjur.id), filtrar.call(contrato: "012"), filtrar.call(situacao: "emprestado"),
                filtrar.call(q: "pat9") ])
         .to eq([ [ "Notebook LENOVO T14" ], [ "Monitor DELL P2419H" ], [ "Notebook LENOVO T14" ], [ "Monitor DELL P2419H" ], [], [ "Notebook LENOVO T14" ] ])
 
-      get equipamentos_itens_path(format: :xlsx, tipo_equipamento: "Monitor")
-      expect([ response.media_type, response.body[0, 2] ]).to eq([ "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "PK" ])
+      get equipamentos_itens_path(format: :xlsx), params: { tipo_equipamento: "Monitor", q: "dell", status: "em_uso", contrato: "012/2025" }
+      textos = textos_da_planilha(response.body)
+      expect([ response.media_type, textos.include?("PAT001"), textos.include?("LENOVO") ]).to eq([ "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", true, false ])
+    end
+
+    it "busca o que saiu da origem e chegou no destino, mesmo já estando em outra unidade" do
+      ceesp = create(:rh_unidade, nome: "Coordenadoria de Educação Específica", sigla: "CEESP")
+      nte = create(:rh_unidade, nome: "Núcleo de Tecnologia Educacional", sigla: "NTE")
+      maria = usuario_de_equipamentos("MARIA OLIVEIRA", unidade: ceesp)
+      joao = usuario_de_equipamentos("JOAO SOUZA", unidade: nte)
+      receber = lambda do |item, origem, destino, quem|
+        envio = Equipamentos::Envios::Criar.call(tipo: "movimentacao", origem_id: origem.id, destino_id: destino.id, responsavel_id: quem.id, item_ids: [ item.id ], criada_por: admin)
+        Equipamentos::Envios::Operar.call(envio: envio.objeto, acao: "receber_item", ator: quem, item_id: item.id) if envio.sucesso?
+      end
+      receber.call(monitor, nuinfo, ceesp, maria)
+      receber.call(monitor.reload, ceesp, nte, joao)
+      filtros = { modo_unidade: "trajeto", origem_id: nuinfo.id, destino_id: ceesp.id }
+
+      get equipamentos_itens_path, params: filtros
+      lista = nomes
+      get equipamentos_itens_path(format: :xlsx), params: filtros
+      planilha = textos_da_planilha(response.body)
+      expect(lista).to eq([ "Monitor DELL P2419H" ])
+      expect([ planilha.include?("Origem da movimentação"), planilha.include?("MARIA OLIVEIRA"), planilha.include?("ADMIN DE EQUIPAMENTOS"), planilha.include?("NTE - NÚCLEO DE TECNOLOGIA EDUCACIONAL"),
+               planilha.include?("PAT900") ]).to eq([ true, true, true, true, false ])
+    end
+
+    it "o Excel informa a unidade de destino quando o equipamento está em movimentação" do
+      ceesp = create(:rh_unidade, nome: "Coordenadoria de Educação Específica", sigla: "CEESP")
+      maria = usuario_de_equipamentos("MARIA OLIVEIRA", unidade: ceesp)
+      resultado = Equipamentos::Envios::Criar.call(tipo: "movimentacao", origem_id: nuinfo.id, destino_id: ceesp.id, responsavel_id: maria.id, item_ids: [ monitor.id ], criada_por: admin)
+      destino = "CEESP - COORDENADORIA DE EDUCAÇÃO ESPECÍFICA"
+      planilha = ->(filtros) { get(equipamentos_itens_path(format: :xlsx), params: filtros) && textos_da_planilha(response.body) }
+
+      expect(resultado.sucesso?).to be(true)
+      expect([ planilha.call(q: "PAT001").include?(destino), planilha.call(q: "PAT900").include?(destino) ]).to eq([ true, false ])
     end
 
     it "cadastra em qualquer unidade, escolhida por busca" do

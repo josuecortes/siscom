@@ -40,6 +40,11 @@ pt-BR:
       rh/cargo: { nome: Nome }
       rh/funcao: { nome: Nome, descricao: Descrição }
       rh/tipo_vinculo: { nome: Nome }
+      equipamentos/item:
+        outra_identificacao: Outra identificação
+        numero_serial: Número serial
+        numero_patrimonio: Número do patrimônio
+        mac: MAC
       user:
         email: E-mail
         password: Senha

@@ -28,6 +28,7 @@ module Equipamentos
     validates :marca, :modelo, :rh_unidade_id, :unidade_nome, presence: true
     validates :garantia, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
     validates :numero_serial, :numero_patrimonio, uniqueness: { case_sensitive: false, message: "já está em outro equipamento" }, allow_nil: true
+    validate :outra_identificacao_unica
     validates :mac, presence: true, uniqueness: { case_sensitive: false }, if: :switch?
     validates :ativo_de_rede, presence: true, if: :switch?
     validate :ao_menos_um_identificador
@@ -70,6 +71,17 @@ module Equipamentos
       return if numero_serial.present? || numero_patrimonio.present? || outra_identificacao.present?
 
       errors.add(:base, "Preencha pelo menos um identificador: número serial, patrimônio ou outra identificação.")
+    end
+
+    # A identificação gerada no cadastro não pode repetir serial, patrimônio nem outra identificação já gravados.
+    def outra_identificacao_unica
+      return if outra_identificacao.blank?
+
+      conflito = self.class.where.not(id: id).where(
+        "upper(outra_identificacao) = :valor OR upper(numero_serial) = :valor OR upper(numero_patrimonio) = :valor",
+        valor: outra_identificacao
+      ).exists?
+      errors.add(:outra_identificacao, "já está em outro equipamento. Gere outra identificação e salve de novo.") if conflito
     end
   end
 end

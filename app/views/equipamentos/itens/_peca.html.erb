@@ -22,7 +22,10 @@
     <% texto.call(:modelo, "Modelo *", required: true, list: "sugestoes_modelo") %>
     <% texto.call(:numero_patrimonio, "Patrimônio") %>
     <% texto.call(:numero_serial, "Serial") %>
-    <% texto.call(:outra_identificacao, "Outra identificação") %>
+    <div data-controller="identificacao-gerada" class="space-y-2">
+      <% texto.call(:outra_identificacao, "Outra identificação") %>
+      <button type="button" data-action="identificacao-gerada#gerar" class="inline-flex h-10 cursor-pointer items-center rounded-xl border border-[var(--border-subtle)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent-strong)] hover:text-[var(--accent-strong)]">Gerar identificação</button>
+    </div>
     <% texto.call(:host, "Host") %>
     <% texto.call(:ip, "IP") %>
     <% texto.call(:mac, "MAC") %>

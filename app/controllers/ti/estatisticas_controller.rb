@@ -5,7 +5,7 @@ module Ti
     before_action { pode!("ti.relatorios.ver") }
 
     def show
-      @filtros = params.permit(:inicio, :fim, :categoria_id, :tecnico_id).to_h.symbolize_keys
+      @filtros = params.permit(:inicio, :fim, :categoria_id, :tecnico_id, categoria_ids: []).to_h.symbolize_keys
       @estatisticas = Ti::Estatisticas::Consultar.call(filtros: @filtros)
       return unless params[:format] == "xlsx"
 

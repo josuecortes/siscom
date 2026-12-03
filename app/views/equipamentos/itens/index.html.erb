@@ -2,7 +2,8 @@
 <% consulta = request.query_parameters.except("page", "painel") %>
 
 <%= render layout: "compartilhado/cabecalho_pagina", locals: { titulo: "Equipamentos", icone: :briefcase, migalha: [ "Equipamentos", equipamentos_itens_path ] } do %>
-  <%= render "compartilhado/acao_cabecalho", rotulo: "Exportar Excel", icone: :cloud_download, secundaria: true, caminho: equipamentos_itens_path(consulta.merge(format: :xlsx)), opcoes: { data: { turbo: false } } %>
+  <%# Envia o formulário de busca como está na tela. O link antigo usava o endereço da primeira carga e ignorava o que foi preenchido depois. %>
+  <%= render "compartilhado/acao_cabecalho", rotulo: "Exportar Excel", icone: :cloud_download, secundaria: true, caminho: equipamentos_itens_path(format: :xlsx), formulario: "filtros_de_equipamentos" %>
   <% if pode?(Equipamentos::Acesso::GERENCIAR) %>
     <%= render "compartilhado/acao_cabecalho", rotulo: "Novo equipamento", icone: :plus, caminho: new_equipamentos_item_path, opcoes: { data: { turbo_frame: "painel" } } %>
   <% end %>
@@ -19,8 +20,9 @@
 <% end %>
 <section class="mt-6 rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)]">
   <%= form_with url: equipamentos_itens_path, method: :get, id: "filtros_de_equipamentos", class: "border-b border-[var(--border-subtle)] px-6 py-5",
-        data: { controller: "filtro", turbo_frame: "itens_lista", turbo_action: "advance" } do |f| %>
-    <% extras = @filtros.slice(:tipo_equipamento, :situacao, :unidade_id, :contrato, :processo, :codigo_kit).values.count(&:present?) + (@filtros[:status] == "em_uso" ? 0 : 1) %>
+        data: { controller: "filtro mostrar-por-valor", turbo_frame: "itens_lista", turbo_action: "advance" } do |f| %>
+    <% trajeto = @filtros[:modo_unidade] == "trajeto" %>
+    <% extras = @filtros.slice(:tipo_equipamento, :situacao, :unidade_id, :origem_id, :destino_id, :contrato, :processo, :codigo_kit).values.count(&:present?) + (@filtros[:status] == "em_uso" ? 0 : 1) %>
     <div class="space-y-4" data-controller="recolher">
       <div class="flex items-end gap-2">
         <div class="min-w-0 flex-1 space-y-1.5">
@@ -58,9 +60,22 @@
           <%= f.label :situacao, "Disponibilidade", class: rotulo %>
           <%= f.select :situacao, [ [ "Todas", "" ] ] + Equipamentos::Item::SITUACOES.invert.to_a, { selected: @filtros[:situacao] }, data: { action: "change->filtro#aplicar" }, class: "#{campo} px-4" %>
         </div>
-        <div class="mb-4 md:mb-0">
+        <div class="mb-4 space-y-1.5 md:mb-0">
+          <%= f.label :modo_unidade, "Buscar por", class: rotulo %>
+          <%= f.select :modo_unidade, [ [ "Nesta unidade", "unidade" ], [ "De uma unidade para outra", "trajeto" ] ], { selected: @filtros[:modo_unidade] },
+                data: { mostrar_por_valor_target: "campo", action: "change->mostrar-por-valor#atualizar change->filtro#aplicar" }, class: "#{campo} px-4" %>
+        </div>
+        <div class="mb-4 md:mb-0" data-mostrar-por-valor-target="bloco" data-valores="unidade" <%= "hidden" if trajeto %>>
           <%= render "compartilhado/campo_autocomplete", nome: "unidade_id", id: "filtro_unidade", rotulo: "Unidade", flutuante: true, url: equipamentos_opcoes_de_unidades_path,
                 valor: @filtros[:unidade_id], texto: @unidade&.sigla_e_nome, acao: "change->filtro#aplicar", placeholder: "Digite para buscar a unidade", vazio: "Nenhuma unidade cadastrada." %>
+        </div>
+        <div class="mb-4 md:mb-0" data-mostrar-por-valor-target="bloco" data-valores="trajeto" <%= "hidden" unless trajeto %>>
+          <%= render "compartilhado/campo_autocomplete", nome: "origem_id", id: "filtro_origem", rotulo: "Unidade de origem", flutuante: true, url: equipamentos_opcoes_de_unidades_path,
+                valor: @filtros[:origem_id], texto: @origem&.sigla_e_nome, acao: "change->filtro#aplicar", placeholder: "De onde saiu", vazio: "Nenhuma unidade cadastrada." %>
+        </div>
+        <div class="mb-4 md:mb-0" data-mostrar-por-valor-target="bloco" data-valores="trajeto" <%= "hidden" unless trajeto %>>
+          <%= render "compartilhado/campo_autocomplete", nome: "destino_id", id: "filtro_destino", rotulo: "Unidade de destino", flutuante: true, url: equipamentos_opcoes_de_unidades_path,
+                valor: @filtros[:destino_id], texto: @destino&.sigla_e_nome, acao: "change->filtro#aplicar", placeholder: "Para onde foi", vazio: "Nenhuma unidade cadastrada." %>
         </div>
         <% texto.call(f, :codigo_kit, "Código do kit", "Ex.: KIT-000012") %>
         <% texto.call(f, :contrato, "Contrato ou referência", "Ex.: 012/2025") %>
@@ -71,7 +86,8 @@
 
   <%= turbo_frame_tag "itens_lista", data: { turbo_action: "advance" } do %>
     <% @filtros.slice(:ordem, :direcao).each do |nome, valor| %><%= hidden_field_tag nome, valor, id: nil, form: "filtros_de_equipamentos" %><% end %>
-    <%= render "compartilhado/resumo_tabela", texto: "#{@pagy.count} equipamento(s)#{' em uso' if @filtros[:status] == 'em_uso'}" %>
+    <% viagem = " que foram de #{@origem.sigla_e_nome} para #{@destino.sigla_e_nome}" if @origem && @destino %>
+    <%= render "compartilhado/resumo_tabela", texto: "#{@pagy.count} equipamento(s)#{' em uso' if @filtros[:status] == 'em_uso'}#{viagem}" %>
     <% ordenavel = ->(titulo, chave) do %>
       <% ativa = @filtros[:ordem] == chave %>
       <% proxima = ativa && @filtros[:direcao] == "asc" ? "desc" : "asc" %>
@@ -136,7 +152,7 @@
             </tr>
           <% end %>
           <% if @itens.empty? %>
-            <tr><td colspan="7" class="px-6 py-10 text-center text-sm text-[var(--text-secondary)]">Nenhum equipamento encontrado para os filtros atuais.</td></tr>
+            <tr><td colspan="7" class="px-6 py-10 text-center text-sm text-[var(--text-secondary)]"><%= @filtros[:modo_unidade] == "trajeto" && !(@origem && @destino) ? "Escolha a unidade de origem e a de destino." : "Nenhum equipamento encontrado para os filtros atuais." %></td></tr>
           <% end %>
         </tbody>
       </table>

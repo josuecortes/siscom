@@ -53,10 +53,11 @@ module Equipamentos
 
       # Duas peças do mesmo kit com o mesmo serial ou patrimônio (o banco só veria a segunda ao gravar).
       def repetidos(itens)
-        %i[numero_serial numero_patrimonio].each do |campo|
+        %i[numero_serial numero_patrimonio outra_identificacao].each do |campo|
           valores = itens.filter_map { |item| item[campo] }
           repetido = valores.detect { |valor| valores.count(valor) > 1 }
-          return "#{Equipamentos::Item::CAMPOS[campo]} #{repetido} está em mais de uma peça do kit." if repetido
+          aviso = campo == :outra_identificacao ? " Gere outra identificação e salve de novo." : ""
+          return "#{Equipamentos::Item::CAMPOS[campo]} #{repetido} está em mais de uma peça do kit.#{aviso}" if repetido
         end
         nil
       end

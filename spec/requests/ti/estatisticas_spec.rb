@@ -38,14 +38,28 @@ RSpec.describe "TI: relatórios (estatísticas)" do
   it "filtra por período, categoria e técnico" do
     expect(secao("mes", inicio: "01/01/2024", fim: "31/12/2024")).to eq([ [ "01/2024", 1, 1, 0 ] ])
     expect(secao("solicitacao", categoria_id: redes.id)).to eq([ [ "SEM INTERNET", 2 ] ])
+    expect(secao("categoria", categoria_ids: [ redes.id, impressora.categoria_id ])).to eq([ [ "HARDWARE", 2 ], [ "REDE", 2 ] ])
     expect(secao("tecnico", tecnico_id: joao.id, inicio: "01/01/2024")).to eq([ [ "JOAO TECNICO", 3, 3, "3 h 0 min", 3.0 ] ])
+  end
+
+  it "lista cada solicitação e cada unidade com pelo menos um chamado" do
+    21.times do |n|
+      problema = create(:ti_problema, nome: format("Pedido %02d", n), categoria: redes)
+      chamado(problema, Time.zone.local(2026, 9, 1, 8, 0), unidade_nome: format("Unidade %02d", n))
+    end
+
+    resultado = Ti::Estatisticas::Consultar.call
+    solicitacoes = resultado.secoes.find { |item| item.chave == "solicitacao" }
+    unidades = resultado.secoes.find { |item| item.chave == "unidade" }
+    expect([ solicitacoes.titulo, solicitacoes.linhas.size, unidades.titulo, unidades.linhas.size ]).to eq([ "Solicitações pedidas", 23, "Unidades que pediram", 23 ])
+    expect(solicitacoes.linhas.map(&:last) + unidades.linhas.map(&:last)).to all(be_positive)
   end
 
   it "o supervisor vê a tela, procura o técnico e exporta o Excel; o técnico não entra" do
     sign_in com_papel("supervisor", "SUPERVISOR")
 
     get ti_estatisticas_path
-    expect(response.body).to include("Relatórios", "Chamados abertos de 06/10/2025 a 05/10/2026", "Por mês de abertura", "Solicitações mais pedidas", "JOAO TECNICO", "Exportar Excel")
+    expect(response.body).to include("Relatórios", "Chamados abertos de 06/10/2025 a 05/10/2026", "Por mês de abertura", "Solicitações pedidas", "Unidades que pediram", "JOAO TECNICO", "Exportar Excel")
     get tecnicos_ti_estatisticas_path, params: { q: "joa" }
     expect(response.parsed_body["opcoes"].pluck("rotulo")).to eq([ "JOAO TECNICO" ])
     get ti_estatisticas_path(format: :xlsx)
@@ -70,10 +84,44 @@ RSpec.describe "TI: relatórios (estatísticas)" do
     it "o botão Exportar envia o formulário de filtros (vale o que está preenchido, mesmo sem ter filtrado)" do
       get ti_estatisticas_path
 
-      botao = Nokogiri::HTML(response.body).at_css("button[title='Exportar Excel']")
+      documento = Nokogiri::HTML(response.body)
+      botao = documento.at_css("button[title='Exportar Excel']")
       expect(botao.to_h.slice("type", "form", "formaction", "formmethod", "data-turbo")).to eq("type" => "submit", "form" => "filtros_do_relatorio", "formaction" => "/ti/relatorios.xlsx",
                                                                                                 "formmethod" => "get", "data-turbo" => "false")
-      expect(Nokogiri::HTML(response.body).at_css("form#filtros_do_relatorio")["action"]).to eq("/ti/relatorios")
+      expect(documento.at_css("form#filtros_do_relatorio")["action"]).to eq("/ti/relatorios")
+      expect(documento.at_css("[data-escolha-multipla-target='todas']")["checked"]).to eq("checked")
+      expect(documento.css("input[name='categoria_ids[]']").map { |campo| campo.next.text.squish }).to eq(%w[HARDWARE REDE])
+    end
+
+    it "filtra por várias categorias ao mesmo tempo e o Excel lista as escolhidas" do
+      get ti_estatisticas_path, params: { categoria_ids: [ redes.id, impressora.categoria_id ] }
+
+      documento = Nokogiri::HTML(response.body)
+      marcadas = documento.css("input[name='categoria_ids[]'][checked]").map { |campo| campo["value"].to_i }
+      expect(marcadas).to contain_exactly(redes.id, impressora.categoria_id)
+      expect(documento.at_css("[data-escolha-multipla-target='todas']")["checked"]).to be_nil
+      expect(documento.at_css("[data-escolha-multipla-target='resumo']").text).to eq("HARDWARE, REDE")
+
+      get ti_estatisticas_path(format: :xlsx), params: { categoria_ids: [ redes.id, impressora.categoria_id ], inicio: "01/09/2026", fim: "05/10/2026" }
+      expect(textos_da_planilha(response.body)).to include("HARDWARE, REDE", "SEM INTERNET", "IMPRESSORA PARADA")
+    end
+
+    it "o Excel traz pizza e barras de progresso, com cores e legenda, em cada aba" do
+      get ti_estatisticas_path(format: :xlsx), params: { inicio: "01/09/2026", fim: "05/10/2026" }
+
+      graficos = graficos_da_planilha(response.body)
+      pizzas = graficos.select { |xml| xml.include?("<c:pieChart>") }
+      barras = graficos.select { |xml| xml.include?("<c:barChart>") }
+      expect([ pizzas.size, barras.size ]).to eq([ 6, 6 ])
+      expect(pizzas).to all(include("<c:legend>", "<c:numRef>", "<c:strRef>", "<a:srgbClr", "showPercent val='true'"))
+      expect(barras).to all(include("<c:legend>", "<c:numRef>", "<c:v>Restante</c:v>", 'barDir val="bar"', 'grouping val="stacked"', "<c:max val=\"100.0\"/>", '<c:overlap val="100"/>'))
+      expect(planilha_integra?(response.body)).to be(true)
+      textos = textos_da_planilha(response.body)
+      expect(
+        %w[Participação Restante].all? { |texto| textos.include?(texto) } &&
+          textos.none? { |texto| texto.match?(/\AMapa\b|Pizza —|Barras de progresso/) } &&
+          graficos.none? { |xml| xml.include?("<c:title>") }
+      ).to be(true)
     end
 
     it "fica em Administração → Relatórios, e o endereço antigo leva para lá" do

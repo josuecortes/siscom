@@ -3,7 +3,9 @@
 <% campo = "h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--filter-field-bg)] px-4 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-strong)]" %>
 <% rotulo = "text-sm font-medium text-[var(--text-secondary)]" %>
 <% data = { controller: "mascara", mascara_tipo_value: "data", action: "input->mascara#aplicar" } %>
-<% consulta = { inicio: DataBr.formatar(e.inicio), fim: DataBr.formatar(e.fim), categoria_id: e.categoria&.id, tecnico_id: e.tecnico&.id }.compact %>
+<% consulta = { inicio: DataBr.formatar(e.inicio), fim: DataBr.formatar(e.fim) } %>
+<% categorias_marcadas = e.categorias.map(&:id) %>
+<% texto_das_categorias = e.categorias.empty? ? "Todas" : e.categorias.map(&:nome).join(", ") %>
 <% cartao = "rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)]" %>
 
 <%= render layout: "compartilhado/cabecalho_pagina", locals: { titulo: "Relatórios", icone: :chart_pie, migalha: [ "TI", ti_estatisticas_path ] } do %>
@@ -11,7 +13,7 @@
   <%= render "compartilhado/acao_cabecalho", rotulo: "Exportar Excel", icone: :cloud_download, caminho: ti_estatisticas_path(format: :xlsx), formulario: "filtros_do_relatorio" %>
 <% end %>
 
-<section class="mt-6 <%= cartao %>">
+<section class="relative z-20 mt-6 <%= cartao %>">
   <%= form_with url: ti_estatisticas_path, method: :get, id: "filtros_do_relatorio", class: "border-b border-[var(--border-subtle)] px-6 py-5" do |f| %>
     <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-[180px_180px_1fr_1fr_auto] lg:items-end">
       <div class="space-y-1.5">
@@ -22,9 +24,27 @@
         <label for="fim" class="<%= rotulo %>">Até</label>
         <%= text_field_tag :fim, consulta[:fim], placeholder: "dd/mm/aaaa", inputmode: "numeric", maxlength: 10, autocomplete: "off", data: data, class: campo %>
       </div>
-      <div class="space-y-1.5">
-        <label for="categoria_id" class="<%= rotulo %>">Categoria</label>
-        <%= select_tag :categoria_id, options_for_select([ [ "Todas", "" ] ] + Ti::Categoria.order(:nome).pluck(:nome, :id), e.categoria&.id), class: campo %>
+      <div class="relative space-y-1.5" data-controller="escolha-multipla" data-action="keydown.esc@window->escolha-multipla#fechar click@window->escolha-multipla#fecharFora">
+        <span id="rotulo_categoria" class="<%= rotulo %>">Categoria</span>
+        <button type="button" title="<%= texto_das_categorias %>" data-escolha-multipla-target="botao" data-action="escolha-multipla#alternar"
+                class="group <%= campo %> relative flex items-center text-left" aria-haspopup="listbox" aria-expanded="false" aria-label="Categoria, <%= texto_das_categorias %>">
+          <span data-escolha-multipla-target="resumo" class="block w-full truncate pr-6"><%= texto_das_categorias %></span>
+          <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[var(--text-secondary)] transition-transform group-aria-expanded:rotate-180"><%= icone(:chevron_right, classe: "h-4 w-4 rotate-90") %></span>
+        </button>
+        <div data-escolha-multipla-target="menu" role="group" aria-label="Categorias" class="absolute inset-x-0 top-full z-30 mt-1 hidden max-h-64 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] py-1 shadow-[var(--shadow-card-strong)]">
+          <label class="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]">
+            <input type="checkbox" data-escolha-multipla-target="todas" data-action="change->escolha-multipla#marcarTodas" class="h-4 w-4 shrink-0" <%= "checked" if categorias_marcadas.empty? %>>
+            Todas
+          </label>
+          <% Ti::Categoria.order(:nome).each do |categoria| %>
+            <label class="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]">
+              <%= check_box_tag "categoria_ids[]", categoria.id, categorias_marcadas.include?(categoria.id),
+                    id: "categoria_ids_#{categoria.id}", class: "h-4 w-4 shrink-0",
+                    data: { escolha_multipla_target: "opcao", rotulo: categoria.nome, action: "change->escolha-multipla#marcarOpcao" } %>
+              <%= categoria.nome %>
+            </label>
+          <% end %>
+        </div>
       </div>
       <%= render "compartilhado/campo_autocomplete", nome: "tecnico_id", id: "filtro_tecnico", rotulo: "Técnico", flutuante: true, url: tecnicos_ti_estatisticas_path,
             valor: e.tecnico&.id, texto: e.tecnico&.nome, placeholder: "Todos", vazio: "Nenhum técnico com chamados." %>

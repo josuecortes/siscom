@@ -4,12 +4,12 @@ module Ti
     # tipo de problema, problema, unidade e técnico), contando os chamados pela data de abertura.
     # Vale para os chamados novos e para os migrados do siscom antigo, juntos.
     #
-    #   Ti::Estatisticas::Consultar.call(filtros: { inicio: "01/01/2025", fim: "31/12/2025", categoria_id: 3, tecnico_id: 10 })
+    #   Ti::Estatisticas::Consultar.call(filtros: { inicio: "01/01/2025", fim: "31/12/2025", categoria_ids: [3, 4], tecnico_id: 10 })
+    # `categoria_id` (uma só) continua valendo, para um endereço antigo.
     class Consultar
       Secao = Data.define(:chave, :titulo, :colunas, :linhas)
-      Resultado = Data.define(:inicio, :fim, :categoria, :tecnico, :resumo, :secoes)
+      Resultado = Data.define(:inicio, :fim, :categorias, :tecnico, :resumo, :secoes)
       ENCERRADOS = %w[concluido finalizado].freeze
-      MAIS = 20 # linhas nas seções de solicitação e de unidade
 
       def self.call(...) = new(...).call
 
@@ -18,12 +18,13 @@ module Ti
         @fim = DataBr.interpretar(filtros[:fim]) || Date.current
         @inicio = DataBr.interpretar(filtros[:inicio]) || (@fim - 1.year + 1.day)
         @inicio, @fim = @fim, @inicio if @inicio > @fim
-        @categoria = Ti::Categoria.find_by(id: filtros[:categoria_id])
+        @ids_de_categoria = ids_de_categoria(filtros)
+        @categorias = @ids_de_categoria.empty? ? [] : Ti::Categoria.where(id: @ids_de_categoria).order(:nome).to_a
         @tecnico = ::User.find_by(id: filtros[:tecnico_id])
       end
 
       def call
-        Resultado.new(inicio: @inicio, fim: @fim, categoria: @categoria, tecnico: @tecnico, resumo: resumo,
+        Resultado.new(inicio: @inicio, fim: @fim, categorias: @categorias, tecnico: @tecnico, resumo: resumo,
                       secoes: [ por_mes, por_categoria, por_solicitacao, por_unidade, por_tecnico ])
       end
 
@@ -32,7 +33,7 @@ module Ti
       def chamados
         @chamados ||= begin
           escopo = Ti::Chamado.where(aberto_em: @inicio.beginning_of_day..@fim.end_of_day)
-          escopo = escopo.where(problema_id: Ti::Problema.where(categoria_id: @categoria.id).select(:id)) if @categoria
+          escopo = escopo.where(problema_id: Ti::Problema.where(categoria_id: @ids_de_categoria).select(:id)) if @ids_de_categoria.any?
           escopo = escopo.where(responsavel_id: @tecnico.id) if @tecnico
           escopo
         end
@@ -64,12 +65,12 @@ module Ti
 
       def por_solicitacao
         contagem = chamados.joins(:problema).group("ti_problemas.nome").count
-        Secao.new("solicitacao", "Solicitações mais pedidas", %w[Solicitação Chamados], ordenar(contagem).first(MAIS))
+        Secao.new("solicitacao", "Solicitações pedidas", %w[Solicitação Chamados], ordenar(contagem))
       end
 
       def por_unidade
         contagem = chamados.group(Arel.sql("COALESCE(NULLIF(unidade_nome, ''), 'Sem unidade')")).count
-        Secao.new("unidade", "Unidades que mais pediram", %w[Unidade Chamados], ordenar(contagem).first(MAIS))
+        Secao.new("unidade", "Unidades que pediram", %w[Unidade Chamados], ordenar(contagem))
       end
 
       def por_tecnico
@@ -84,6 +85,13 @@ module Ti
       end
 
       def ordenar(contagem) = contagem.sort_by { |nome, quantidade| [ -quantidade, nome.to_s ] }.map { |nome, quantidade| [ nome, quantidade ] }
+
+      # Vazio significa todas. `categoria_id` cobre o endereço antigo, de uma categoria só.
+      def ids_de_categoria(filtros)
+        brutos = Array(filtros[:categoria_ids]).flatten
+        brutos = [ filtros[:categoria_id] ] if brutos.all?(&:blank?) && filtros[:categoria_id].present?
+        brutos.compact_blank.map(&:to_i).uniq.reject(&:zero?)
+      end
 
       # "3 h 20 min", "2 dias 4 h".
       def duracao(segundos)

@@ -19,6 +19,13 @@ module Equipamentos
 
     scope :abertos, -> { where(status: ABERTOS) }
 
+    # Movimentação definitiva já recebida: o equipamento saiu da origem e passou a ser do destino.
+    def self.recebidas_entre(origem_id, destino_id)
+      where(status: "recebido").joins(:movimentacao).merge(
+        Equipamentos::Movimentacao.definitivas.where(origem_rh_unidade_id: origem_id, destino_rh_unidade_id: destino_id)
+      )
+    end
+
     def nome_do_status = STATUS[status]
     def aberto? = ABERTOS.include?(status)
   end

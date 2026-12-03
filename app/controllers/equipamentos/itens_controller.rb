@@ -16,6 +16,8 @@ module Equipamentos
       @filtros = filtros
       itens = filtrar(Equipamentos::Acesso.itens_visiveis(current_user))
       @unidade = Rh::Api.unidade(@filtros[:unidade_id]) if @filtros[:unidade_id]
+      @origem = Rh::Api.unidade(@filtros[:origem_id]) if @filtros[:origem_id]
+      @destino = Rh::Api.unidade(@filtros[:destino_id]) if @filtros[:destino_id]
       return exportar(itens) if params[:format] == "xlsx"
 
       @pagy, @itens = pagy(:offset, itens.order(ordem), limit: POR_PAGINA)
@@ -88,8 +90,11 @@ module Equipamentos
     private
 
     def filtros
+      modo = params[:modo_unidade].presence_in(%w[unidade trajeto]) || "unidade"
       { q: params[:q].to_s.strip, status: params[:status].presence_in(STATUS.keys) || "em_uso", situacao: params[:situacao].presence_in(Equipamentos::Item::SITUACOES.keys),
-        tipo_equipamento: params[:tipo_equipamento].presence_in(Equipamentos::Item::TIPOS), unidade_id: params[:unidade_id].presence&.to_i, contrato: params[:contrato].to_s.strip.presence,
+        tipo_equipamento: params[:tipo_equipamento].presence_in(Equipamentos::Item::TIPOS), modo_unidade: modo,
+        unidade_id: (params[:unidade_id].presence&.to_i if modo == "unidade"), origem_id: (params[:origem_id].presence&.to_i if modo == "trajeto"),
+        destino_id: (params[:destino_id].presence&.to_i if modo == "trajeto"), contrato: params[:contrato].to_s.strip.presence,
         processo: params[:processo].to_s.strip.presence, codigo_kit: params[:codigo_kit].to_s.strip.presence,
         ordem: params[:ordem].presence_in(ORDENS.keys), direcao: params[:direcao].presence_in(%w[asc desc]) || "asc" }
     end
@@ -100,11 +105,21 @@ module Equipamentos
       itens = f[:status] == "em_uso" ? itens.where.not(status: "descartado") : itens.where(status: f[:status]) unless f[:status] == "todos"
       itens = itens.where(situacao: f[:situacao]) if f[:situacao]
       itens = itens.where(tipo_equipamento: f[:tipo_equipamento]) if f[:tipo_equipamento]
-      itens = itens.das_unidades(f[:unidade_id]) if f[:unidade_id]
+      itens = aplicar_unidade(itens)
       %i[contrato processo codigo_kit].each do |campo|
         itens = itens.where(Busca.em("equipamentos_itens.#{campo}"), t: Busca.padrao(f[campo])) if f[campo]
       end
       itens
+    end
+
+    # Por unidade: onde o equipamento está agora (dona ou posse). De/para: saiu da origem e foi recebido no destino,
+    # mesmo que hoje esteja em outra unidade. Sem as duas pontas, a busca de/para não lista nada.
+    def aplicar_unidade(itens)
+      return itens.das_unidades(@filtros[:unidade_id]) if @filtros[:modo_unidade] == "unidade" && @filtros[:unidade_id]
+      return itens unless @filtros[:modo_unidade] == "trajeto"
+      return itens.none unless @filtros[:origem_id] && @filtros[:destino_id]
+
+      itens.where(id: Equipamentos::ItemMovimentacao.recebidas_entre(@filtros[:origem_id], @filtros[:destino_id]).select(:item_id))
     end
 
     # Sem escolha no cabeçalho: os mais novos primeiro (como no siscom antigo).
@@ -121,8 +136,12 @@ module Equipamentos
 
     def exportar(itens)
       Core::Api.auditar(evento: "equipamentos.itens.exportados", dados: { filtros: @filtros.compact_blank.except(:direcao), quantidade: itens.count }, ator: current_user)
-      send_data Equipamentos::Itens::Planilha.gerar(itens.em_ordem, gerado_por: current_user), filename: "equipamentos-#{Time.current.strftime('%Y%m%d-%H%M')}.xlsx",
-                                                                                         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      conteudo = if @filtros[:modo_unidade] == "trajeto" && @filtros[:origem_id] && @filtros[:destino_id]
+        Equipamentos::Itens::Planilha.gerar_trajeto(itens, origem_id: @filtros[:origem_id], destino_id: @filtros[:destino_id], gerado_por: current_user)
+      else
+        Equipamentos::Itens::Planilha.gerar(itens.em_ordem, gerado_por: current_user)
+      end
+      send_data conteudo, filename: "equipamentos-#{Time.current.strftime('%Y%m%d-%H%M')}.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     end
 
     def atributos_do_item = params.fetch(:item, {}).permit(*Equipamentos::Item::CAMPOS.keys, :rh_unidade_id)
