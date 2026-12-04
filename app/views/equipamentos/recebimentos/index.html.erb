@@ -105,8 +105,8 @@
     <% end %>
 
     <% if @aba == "comigo" && !filtrando %>
-      <%= render "compartilhado/resumo_tabela", texto: "#{@pagy.count} empréstimo(s) ou cautela(s) com #{@contagens['comigo']} equipamento(s) sob a sua responsabilidade" %>
-      <% vazio.call("Você não está com nenhum equipamento emprestado ou cautelado.") if @envios.empty? %>
+      <%= render "compartilhado/resumo_tabela", texto: "#{@pagy.count} empréstimo(s) com #{@contagens['comigo']} equipamento(s) sob a sua responsabilidade" %>
+      <% vazio.call("Você não está com nenhum equipamento emprestado.") if @envios.empty? %>
       <ul class="divide-y divide-[var(--border-subtle)]" id="comigo">
         <% @envios.each do |envio| %>
           <% parados = envio.itens.select(&:devolucao_pendente?) %>
@@ -202,6 +202,9 @@
                     <% end %>
                     <% if aberto && linha.devolucao_pendente? && linha.devolver_para_id == current_user.id %>
                       <%= render "compartilhado/botao_acao", titulo: "Receber a devolução", icone: :check_circle, caminho: recebimento_da_devolucao_equipamentos_recebimento_path(envio), quadro: "painel" %>
+                    <% end %>
+                    <% if envio.emprestimo? && linha.devolvido? %>
+                      <%= render "compartilhado/botao_acao", titulo: "Imprimir cautela de devolução", icone: :description, caminho: cautela_de_devolucao_equipamentos_recebimento_path(envio), nova_aba: true %>
                     <% end %>
                   </div>
                 </td>

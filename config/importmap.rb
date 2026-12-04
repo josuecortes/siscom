@@ -9,6 +9,7 @@ pin "confirmacao"
 pin "pwa"
 pin "sons"
 pin "arquivos"
+pin "envio_de_arquivo"
 pin "sessao"
 pin "aba"
 pin "leaflet" # @1.9.4

@@ -35,6 +35,14 @@ export default class extends Controller {
   }
 
   contar() {
+    this.element.querySelectorAll("[data-selecao-detalhe]").forEach((bloco) => {
+      const caixa = this.element.querySelector(`#envio_item_${bloco.dataset.selecaoDetalhe}`)
+      const ativo = Boolean(caixa && caixa.checked && !caixa.disabled)
+      bloco.hidden = !ativo
+      // Só a foto fica de fora quando o equipamento não está marcado. Travar o
+      // texto deixava o campo visível e sem aceitar o que a pessoa digita.
+      bloco.querySelectorAll("input[type=file]").forEach((campo) => { campo.disabled = !ativo })
+    })
     if (!this.hasContagemTarget) return
     const marcados = this.element.querySelectorAll("input[type=checkbox]:checked").length
     this.contagemTarget.textContent = marcados === 1 ? "1 marcado" : `${marcados} marcados`

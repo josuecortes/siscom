@@ -1,7 +1,7 @@
 <% content_for :title, "Gerenciar permissões" %>
 <% rodape = capture { render "compartilhado/rodape_painel", formulario: "formulario_permissao", rotulo: "Salvar permissões" } %>
 <% descricoes = { "admin" => "Vê e age sobre os equipamentos de todas as unidades, concede permissões e pode dar o recebido em nome de outra pessoa (fica registrado).",
-                  "gestor" => "Vê, cadastra, edita, movimenta e empresta ou cautela os equipamentos das unidades em que está lotado." } %>
+                  "gestor" => "Vê, cadastra, edita, movimenta e empresta os equipamentos das unidades em que está lotado." } %>
 
 <%= render layout: "compartilhado/painel_formulario",
       locals: { sobretitulo: "Permissões", titulo: "Gerenciar permissões de #{@usuario.nome}", voltar: equipamentos_permissoes_path, rodape: rodape,

@@ -5,6 +5,7 @@ import "confirmacao"
 import "pwa"
 import "sons"
 import "arquivos"
+import "envio_de_arquivo"
 import "sessao"
 import "aba"
 

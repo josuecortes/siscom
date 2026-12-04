@@ -1,9 +1,9 @@
-<% titulo = emprestimo? ? "Empréstimos e cautelas" : "Movimentações" %>
+<% titulo = emprestimo? ? "Empréstimos" : "Movimentações" %>
 <% content_for :title, titulo %>
 <% consulta = request.query_parameters.except("page", "painel") %>
 
 <%= render layout: "compartilhado/cabecalho_pagina", locals: { titulo: titulo, icone: (emprestimo? ? :clock : :send), migalha: [ "Equipamentos", caminho_da_lista ] } do %>
-  <%= render "compartilhado/acao_cabecalho", rotulo: (emprestimo? ? "Novo empréstimo ou cautela" : "Nova movimentação"), icone: :plus,
+  <%= render "compartilhado/acao_cabecalho", rotulo: (emprestimo? ? "Novo empréstimo" : "Nova movimentação"), icone: :plus,
         caminho: (emprestimo? ? new_equipamentos_emprestimo_path : new_equipamentos_movimentacao_path), opcoes: { data: { turbo_frame: "painel" } } %>
 <% end %>
 

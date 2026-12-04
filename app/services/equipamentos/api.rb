@@ -19,7 +19,7 @@ module Equipamentos
       { atalhos: [ { rotulo: "Meus equipamentos", caminho: rotas.equipamentos_recebimentos_path, icone: "briefcase", painel: false } ],
         atencao: [ { titulo: "Equipamentos para receber", detalhe: "Envios, termos de empréstimo ou devoluções esperando você.", quantidade: receber,
                      caminho: rotas.equipamentos_recebimentos_path, tom: "atencao" },
-                   { titulo: "Devolução de equipamento atrasada", detalhe: "Empréstimo ou cautela com a data de devolução vencida.", quantidade: atrasados,
+                   { titulo: "Devolução de equipamento atrasada", detalhe: "Empréstimo com a data de devolução vencida.", quantidade: atrasados,
                      caminho: rotas.equipamentos_recebimentos_path(aba: "comigo"), tom: "perigo" } ],
         andamento: nil, operacao: nil }
     end

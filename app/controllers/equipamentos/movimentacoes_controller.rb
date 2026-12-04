@@ -6,7 +6,7 @@ module Equipamentos
     ABAS = { "em_andamento" => "Em andamento", "concluida" => "Concluídas", "cancelada" => "Canceladas" }.freeze
 
     before_action { pode!(emprestimo? ? Equipamentos::Acesso::EMPRESTAR : Equipamentos::Acesso::MOVIMENTAR) }
-    before_action(only: %i[show cancelamento cancelar]) { @envio = envios.find(params[:id]) }
+    before_action(only: %i[show cancelamento cancelar cautela_de_devolucao]) { @envio = envios.find(params[:id]) }
     helper_method :emprestimo?, :caminho_da_lista
 
     def index
@@ -29,10 +29,11 @@ module Equipamentos
     end
 
     def create
-      dados = params.fetch(:envio, {}).permit(:tipo, :origem_id, :destino_id, :responsavel_id, :descricao, :previsao_devolucao, item_ids: [])
-      tipo = emprestimo? ? dados[:tipo].presence_in(Equipamentos::Movimentacao::DE_EMPRESTIMO) || "emprestimo" : "movimentacao"
+      dados = params.fetch(:envio, {}).permit(:tipo, :origem_id, :destino_id, :responsavel_id, :descricao, :previsao_devolucao, item_ids: [], observacoes: {})
+      tipo = emprestimo? ? "emprestimo" : "movimentacao"
       resultado = Equipamentos::Envios::Criar.call(tipo: tipo, origem_id: dados[:origem_id], destino_id: dados[:destino_id], responsavel_id: dados[:responsavel_id], item_ids: dados[:item_ids],
-                                                   descricao: dados[:descricao], previsao_devolucao: dados[:previsao_devolucao], criada_por: current_user)
+                                                   descricao: dados[:descricao], previsao_devolucao: dados[:previsao_devolucao], criada_por: current_user,
+                                                   observacoes: dados[:observacoes].to_h, fotos: fotos_do_envio)
       if resultado.sucesso?
         envio = resultado.objeto
         return concluir_painel(aviso: "#{envio.nome_do_tipo} #{envio.codigo} enviada: #{envio.responsavel_nome} foi avisado(a).", voltar_para: caminho_da_lista)
@@ -47,6 +48,12 @@ module Equipamentos
     end
 
     # Deixa de enviar um equipamento ainda não recebido (`item_id`), ou todos os pendentes.
+    def cautela_de_devolucao
+      return head :not_found unless @envio.itens.any?(&:devolvido?)
+
+      enviar_cautela
+    end
+
     def cancelar
       resultado = Equipamentos::Envios::Operar.call(envio: @envio, acao: "cancelar_item", ator: current_user, item_id: params[:item_id].presence)
       return concluir_painel(aviso: "Envio cancelado para o(s) equipamento(s) escolhido(s).", voltar_para: caminho_da_lista) if resultado.sucesso?
@@ -58,6 +65,18 @@ module Equipamentos
     private
 
     def emprestimo? = params[:emprestimo].present?
+
+    def fotos_do_envio
+      bruto = params.dig(:envio, :fotos)
+      return {} unless bruto.respond_to?(:each_pair)
+
+      bruto.each_pair.to_h { |id, arquivos| [ id.to_s, Array(arquivos) ] }
+    end
+
+    def enviar_cautela
+      pdf = Equipamentos::Envios::CautelaDeDevolucao.gerar(envio: @envio, gerado_por: current_user)
+      send_data pdf, filename: "cautela-devolucao-#{@envio.codigo}.pdf", type: "application/pdf", disposition: "inline"
+    end
     def caminho_da_lista(**opcoes) = emprestimo? ? equipamentos_emprestimos_path(**opcoes) : equipamentos_movimentacoes_path(**opcoes)
     def envios = Equipamentos::Acesso.envios_visiveis(current_user).then { |lista| emprestimo? ? lista.emprestimos : lista.definitivas }
 

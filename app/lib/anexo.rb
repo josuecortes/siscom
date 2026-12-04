@@ -9,6 +9,6 @@ module Anexo
 
   module_function
 
-  # Aceita um arquivo enviado (upload) ou um blob já gravado.
-  def grande?(arquivo) = (arquivo.respond_to?(:byte_size) ? arquivo.byte_size : arquivo.size) > TAMANHO_MAXIMO
+  # Aceita um arquivo enviado (upload) ou um blob já gravado. `maximo` cobre a exceção das fotos da cautela (2 MB).
+  def grande?(arquivo, maximo: TAMANHO_MAXIMO) = (arquivo.respond_to?(:byte_size) ? arquivo.byte_size : arquivo.size) > maximo
 end

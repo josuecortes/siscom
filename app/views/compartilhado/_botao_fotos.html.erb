@@ -1,0 +1,12 @@
+<%# Botão para escolher fotos. O campo nativo fica só para o envio: a pessoa vê o botão.
+    locals: id, nome, desabilitado (true enquanto o equipamento não está marcado) %>
+<div class="flex flex-wrap items-center gap-3">
+  <%= file_field_tag nome, id: id, multiple: true, accept: "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp",
+        disabled: local_assigns[:desabilitado], class: "peer sr-only", data: { limite_mb: 2 } %>
+  <label for="<%= id %>" class="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-stronger)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
+    <%= icone(:plus, classe: "h-4 w-4") %>
+    Adicionar fotos
+  </label>
+  <span data-fotos-escolhidas class="min-w-0 text-xs text-[var(--text-muted)]">Nenhuma foto escolhida.</span>
+</div>
+<p class="text-xs text-[var(--text-muted)]">PNG, JPG ou WebP. Várias fotos, até 2 MB cada.</p>

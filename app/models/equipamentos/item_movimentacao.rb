@@ -6,6 +6,7 @@ module Equipamentos
 
     STATUS = { "pendente" => "Aguardando recebimento", "recebido" => "Recebido", "cancelado" => "Cancelado", "emprestado" => "Emprestado",
                "devolucao_pendente" => "Devolução aguardando recebimento", "devolvido" => "Devolvido" }.freeze
+    CONDICOES = { "ok" => "Em ordem", "com_ressalva" => "Com ressalva" }.freeze
     ABERTOS = %w[pendente emprestado devolucao_pendente].freeze
 
     belongs_to :movimentacao, class_name: "Equipamentos::Movimentacao", inverse_of: :itens
@@ -14,8 +15,11 @@ module Equipamentos
     belongs_to :cancelado_por, class_name: "User", optional: true
     belongs_to :devolver_para, class_name: "User", optional: true
     belongs_to :devolucao_recebida_por, class_name: "User", optional: true
+    has_many_attached :fotos_da_entrega
+    has_many_attached :fotos_da_devolucao
 
     enum :status, STATUS.keys.index_by(&:itself), validate: true
+    validates :condicao_da_devolucao, inclusion: { in: CONDICOES.keys }, allow_nil: true
 
     scope :abertos, -> { where(status: ABERTOS) }
 
@@ -27,6 +31,7 @@ module Equipamentos
     end
 
     def nome_do_status = STATUS[status]
+    def nome_da_condicao = CONDICOES[condicao_da_devolucao]
     def aberto? = ABERTOS.include?(status)
   end
 end

@@ -29,7 +29,7 @@ RSpec.describe "Equipamentos: lista, cadastro e edição" do
 
       expect(nomes).to eq([ "Monitor DELL P2419H" ])
       expect(response.body).to include("1 equipamento(s) em uso", "NUINFO - NÚCLEO DE INFORMÁTICA", "PAT001", "Exportar Excel", "Novo equipamento")
-      expect(acoes(monitor)).to eq([ "Visualizar equipamento", "Editar equipamento", "Kit", "Mudar situação", "Movimentar para outra unidade", "Emprestar ou cautelar" ])
+      expect(acoes(monitor)).to eq([ "Visualizar equipamento", "Editar equipamento", "Kit", "Mudar situação", "Movimentar para outra unidade", "Emprestar" ])
       get equipamentos_item_path(da_asjur), headers: { "Turbo-Frame" => "painel" }
       expect(response).to have_http_status(:not_found)
     end

@@ -1,4 +1,4 @@
-<% nome = emprestimo? ? "Novo empréstimo ou cautela" : "Nova movimentação" %>
+<% nome = emprestimo? ? "Novo empréstimo" : "Nova movimentação" %>
 <% content_for :title, nome %>
 <% rodape = capture { render "compartilhado/rodape_painel", formulario: "formulario_envio", rotulo: "Enviar" } %>
 <% entrada = "h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--filter-field-bg)] px-4 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-strong)]" %>
@@ -9,25 +9,19 @@
 <% do_formulario = "#formulario_envio [name^='envio[']" %>
 
 <%= render layout: "compartilhado/painel_formulario",
-      locals: { sobretitulo: (emprestimo? ? "Empréstimos e cautelas" : "Movimentações"), titulo: nome, voltar: caminho_da_lista, largo: true, rodape: rodape,
-                descricao: (emprestimo? ? "O equipamento continua sendo da unidade de origem e volta na data combinada. Quem recebe aceita um termo de responsabilidade." :
+      locals: { sobretitulo: (emprestimo? ? "Empréstimos" : "Movimentações"), titulo: nome, voltar: caminho_da_lista, largo: true, rodape: rodape,
+                descricao: (emprestimo? ? "O equipamento continua da unidade de origem e volta na data combinada. Cada empréstimo gera a cautela: quem recebe lê o termo, com a condição de cada equipamento, e aceita." :
                                           "O equipamento passa a ser da unidade de destino quando a pessoa der o recebido. Até lá fica em movimentação e você pode cancelar o envio.") } do %>
-  <%= form_with url: (emprestimo? ? equipamentos_emprestimos_path : equipamentos_movimentacoes_path), id: "formulario_envio", class: "space-y-5" do %>
+  <%= form_with url: (emprestimo? ? equipamentos_emprestimos_path : equipamentos_movimentacoes_path), id: "formulario_envio", multipart: emprestimo?, class: "space-y-5" do %>
     <% if @erro.present? %>
       <%= render "compartilhado/faixa_aviso", tom: :erro, embutida: true, mensagem: @erro %>
     <% end %>
 
     <% if emprestimo? %>
-      <div class="grid gap-5 sm:grid-cols-2">
-        <div class="space-y-1.5">
-          <label for="envio_tipo" class="<%= rotulo %>">Tipo *</label>
-          <%= select_tag "envio[tipo]", options_for_select(Equipamentos::Movimentacao::TIPOS.slice(*Equipamentos::Movimentacao::DE_EMPRESTIMO).invert.to_a, envio[:tipo]), id: "envio_tipo", class: entrada %>
-        </div>
-        <div class="space-y-1.5">
-          <label for="envio_previsao_devolucao" class="<%= rotulo %>">Devolução prevista *</label>
-          <%= text_field_tag "envio[previsao_devolucao]", envio[:previsao_devolucao], id: "envio_previsao_devolucao", required: true, placeholder: "dd/mm/aaaa", inputmode: "numeric", maxlength: 10, autocomplete: "off",
-                data: { controller: "mascara", mascara_tipo_value: "data", action: "input->mascara#aplicar" }, class: entrada %>
-        </div>
+      <div class="space-y-1.5">
+        <label for="envio_previsao_devolucao" class="<%= rotulo %>">Devolução prevista *</label>
+        <%= text_field_tag "envio[previsao_devolucao]", envio[:previsao_devolucao], id: "envio_previsao_devolucao", required: true, placeholder: "dd/mm/aaaa", inputmode: "numeric", maxlength: 10, autocomplete: "off",
+              data: { controller: "mascara", mascara_tipo_value: "data", action: "input->mascara#aplicar" }, class: entrada %>
       </div>
     <% end %>
 
@@ -99,19 +93,46 @@
               </div>
             <% end %>
             <% kit_anterior = item.codigo_kit %>
-            <label class="flex items-start gap-3 border-b border-[var(--border-subtle)] px-4 py-2.5 text-sm last:border-b-0 <%= preso ? "opacity-60" : "cursor-pointer hover:bg-[var(--surface-subtle)]" %>"
-                   data-selecao-target="linha" data-grupo="<%= item.codigo_kit %>" data-texto="<%= "#{item.nome_completo} #{item.numero_serial} #{item.numero_patrimonio} #{item.identificacao_kit} #{item.codigo_kit}".downcase %>">
-              <%= check_box_tag "envio[item_ids][]", item.id, (!preso && @marcados.include?(item.id)), id: "envio_item_#{item.id}", disabled: preso.present?, data: { action: "change->selecao#contar" }, class: "mt-0.5 h-4 w-4 shrink-0" %>
-              <span class="min-w-0">
-                <span class="block font-semibold text-[var(--text-primary)]"><%= item.nome %></span>
-                <span class="mt-0.5 block text-xs text-[var(--text-muted)]"><%= item.identificacao %><%= " · #{item.localizacao_fisica}" if item.localizacao_fisica.present? %></span>
-                <% if preso %><span class="mt-0.5 block text-xs text-[var(--warning-text)]"><%= item.nome_da_situacao %>: <%= preso.movimentacao.codigo %>, com <%= preso.movimentacao.responsavel_nome %></span><% end %>
-              </span>
-            </label>
+            <div class="border-b border-[var(--border-subtle)] last:border-b-0" data-selecao-target="linha" data-grupo="<%= item.codigo_kit %>"
+                 data-texto="<%= "#{item.nome_completo} #{item.numero_serial} #{item.numero_patrimonio} #{item.identificacao_kit} #{item.codigo_kit}".downcase %>">
+              <label class="flex items-start gap-3 px-4 py-2.5 text-sm <%= preso ? "opacity-60" : "cursor-pointer hover:bg-[var(--surface-subtle)]" %>">
+                <%= check_box_tag "envio[item_ids][]", item.id, (!preso && @marcados.include?(item.id)), id: "envio_item_#{item.id}", disabled: preso.present?, data: { action: "change->selecao#contar" }, class: "mt-0.5 h-4 w-4 shrink-0" %>
+                <span class="min-w-0">
+                  <span class="block font-semibold text-[var(--text-primary)]"><%= item.nome %></span>
+                  <span class="mt-0.5 block text-xs text-[var(--text-muted)]"><%= item.identificacao %><%= " · #{item.localizacao_fisica}" if item.localizacao_fisica.present? %></span>
+                  <% if preso %><span class="mt-0.5 block text-xs text-[var(--warning-text)]"><%= item.nome_da_situacao %>: <%= preso.movimentacao.codigo %>, com <%= preso.movimentacao.responsavel_nome %></span><% end %>
+                </span>
+              </label>
+              <% if emprestimo? && preso.blank? %>
+                <% aberto = @marcados.include?(item.id) %>
+                <div class="space-y-3 px-4 pb-3 pl-11" data-selecao-detalhe="<%= item.id %>" <%= "hidden" unless aberto %>>
+                  <div class="space-y-1.5">
+                    <label for="envio_obs_<%= item.id %>" class="<%= rotulo %>">Como está este equipamento</label>
+                    <%= text_area_tag "envio[observacoes][#{item.id}]", params.dig(:envio, :observacoes, item.id.to_s), id: "envio_obs_#{item.id}", rows: 2, maxlength: 1000,
+                          placeholder: "Ex.: risco na tela, trinca na quina, vai com fonte e capa.",
+                          class: "min-h-16 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--filter-field-bg)] px-4 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-strong)]" %>
+                  </div>
+                  <div class="space-y-1.5">
+                    <p class="<%= rotulo %>">Fotos da entrega</p>
+                    <%= render "compartilhado/botao_fotos", id: "envio_fotos_#{item.id}", nome: "envio[fotos][#{item.id}][]", desabilitado: !aberto %>
+                  </div>
+                </div>
+              <% end %>
+            </div>
           <% end %>
           <p hidden data-selecao-target="vazio" class="px-4 py-6 text-center text-sm text-[var(--text-secondary)]">Nenhum equipamento combina com o filtro.</p>
         </div>
         <p class="text-xs text-[var(--text-muted)]">Só os equipamentos ativos de <%= @origem.sigla_e_nome %>. Os que já estão em outro envio aparecem apagados.</p>
+      <% end %>
+      <% if emprestimo? %>
+        <%= javascript_tag nonce: true do %>
+          document.getElementById("equipamentos_do_envio")?.addEventListener("change", (evento) => {
+            const caixa = evento.target
+            if (!(caixa instanceof HTMLInputElement) || caixa.type !== "checkbox") return
+            const bloco = caixa.closest("[data-selecao-target='linha']")?.querySelector("[data-selecao-detalhe]")
+            bloco?.querySelectorAll("input[type=file]").forEach((campo) => { campo.disabled = !caixa.checked || caixa.disabled })
+          })
+        <% end %>
       <% end %>
     </fieldset>
 

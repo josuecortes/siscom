@@ -16,6 +16,18 @@ RSpec.describe "Arquivos de até 1 MB e sessão que expira com o formulário abe
     expect(user.reload.avatar.blob).to have_attributes(content_type: "image/jpeg", byte_size: be <= 1.megabyte)
   end
 
+  it "avisa para trocar o formato quando o envio do arquivo é cortado no caminho" do
+    visit meu_perfil_path
+    attach_file "Nova imagem do perfil", png_grande(lado: 8)
+    page.execute_script("window.fetch = () => Promise.reject(new TypeError('Failed to fetch'))")
+
+    click_on "Trocar imagem"
+
+    expect(page).to have_css("[data-envio-arquivo][role='alert']", text: "O sistema não aceitou esta imagem")
+    expect(page).to have_content("Envie outra, em PNG, JPG ou WebP")
+    expect(page).to have_no_content("arquivo do Word")
+  end
+
   it "o documento grande é recusado na hora, antes de enviar" do
     visit meu_perfil_path
     page.execute_script("document.querySelector('#user_avatar').removeAttribute('accept')")

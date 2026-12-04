@@ -31,6 +31,7 @@ gem "rack-attack"
 gem "pagy"
 gem "caxlsx"
 gem "caxlsx_rails"
+gem "prawn", "~> 2.5"
 
 # Monitoramento de erros
 gem "rollbar"

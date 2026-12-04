@@ -13,13 +13,14 @@ module Equipamentos
     class Operar
       def self.call(...) = new(...).call
 
-      def initialize(envio:, acao:, ator:, item_id: nil, item_ids: nil, para_id: nil, observacao: nil)
+      def initialize(envio:, acao:, ator:, item_id: nil, item_ids: nil, para_id: nil, observacao: nil, conferencia: nil)
         @envio = envio
         @acao = acao.to_s
         @ator = ator
         @ids = (Array(item_ids) + [ item_id ]).compact.map(&:to_i).uniq
         @para = ::User.ativos.find_by(id: para_id)
         @observacao = observacao.to_s.squish.presence
+        @conferencia = conferencia
       end
 
       def call
@@ -125,18 +126,50 @@ module Equipamentos
         alvo = linhas("devolucao_pendente").select { |linha| linha.devolver_para_id == @ator.id || admin? }
         return "Não há devolução deste envio para você receber." if alvo.empty?
 
-        alvo.each do |linha|
-          indicado = linha.devolver_para
-          linha.update!(status: "devolvido", devolvido_em: Time.current, devolucao_recebida_por: @ator, observacao_da_devolucao: @observacao)
-          linha.item.update!(situacao: "disponivel", posse_rh_unidade_id: nil, posse_unidade_nome: nil)
-          linha.item.registrar_evento("devolucao_recebida", @ator,
-                                      "#{@envio.nome_do_tipo} #{@envio.codigo}: devolvido por #{@envio.responsavel_nome} e recebido em #{@envio.origem_nome}." \
-                                      "#{" Observação: #{@observacao}" if @observacao}#{em_nome_de(indicado)}")
-        end
-        auditar("devolucao_recebida", alvo, observacao: @observacao)
+        erro = conferir_devolucao(alvo)
+        return erro if erro
+
+        alvo.each { |linha| concluir_devolucao(linha) }
+        auditar("devolucao_recebida", alvo)
         encerrar_se_acabou
         Avisos.notificar([ @envio.responsavel, @envio.criada_por ], @envio, @ator, "devolvido", "Devolução recebida", "#{@envio.codigo}: #{alvo.size} equipamento(s) recebidos de volta em #{@envio.origem_nome}.")
         nil
+      end
+
+      # Sem a conferência por equipamento (chamadas antigas), a observação única vale para todos.
+      def conferir_devolucao(alvo)
+        return nil if @conferencia.nil?
+
+        alvo.each do |linha|
+          dados = dados_da(linha)
+          return "Diga se #{linha.item.nome} voltou em ordem ou com ressalva." unless ItemMovimentacao::CONDICOES.key?(dados[:condicao])
+          return "Descreva o que não voltou em ordem em #{linha.item.nome}." if dados[:condicao] == "com_ressalva" && dados[:observacao].blank?
+
+          erro = Fotos.recusa(dados[:fotos])
+          return erro if erro
+        end
+        nil
+      end
+
+      def dados_da(linha)
+        return { condicao: (@observacao ? "com_ressalva" : "ok"), observacao: @observacao, fotos: [] } if @conferencia.nil?
+
+        dados = @conferencia[linha.id.to_s] || @conferencia[linha.id] || {}
+        { condicao: dados[:condicao].to_s, observacao: dados[:observacao].to_s.squish.presence, fotos: Array(dados[:fotos]) }
+      end
+
+      def concluir_devolucao(linha)
+        dados = dados_da(linha)
+        indicado = linha.devolver_para
+        linha.update!(status: "devolvido", devolvido_em: Time.current, devolucao_recebida_por: @ator, condicao_da_devolucao: dados[:condicao], observacao_da_devolucao: dados[:observacao])
+        Fotos.anexar(linha, :fotos_da_devolucao, dados[:fotos])
+        linha.item.update!(situacao: "disponivel", posse_rh_unidade_id: nil, posse_unidade_nome: nil)
+        linha.item.registrar_evento("devolucao_recebida", @ator, nota_da_devolucao(linha, indicado))
+      end
+
+      def nota_da_devolucao(linha, indicado)
+        "#{@envio.nome_do_tipo} #{@envio.codigo}: devolvido por #{@envio.responsavel_nome} e recebido em #{@envio.origem_nome}. " \
+          "Condição: #{linha.nome_da_condicao.to_s.downcase}.#{" Observação: #{linha.observacao_da_devolucao}" if linha.observacao_da_devolucao.present?}#{em_nome_de(indicado)}"
       end
 
       # Sem nada pendente, emprestado ou em devolução, o envio termina: concluído se algo chegou, cancelado se nada.

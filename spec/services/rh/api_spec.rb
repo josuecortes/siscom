@@ -18,6 +18,20 @@ RSpec.describe Rh::Api do
     expect(described_class.lotacao_atual(user).data_inicio).to eq(Date.current)
   end
 
+  it "monta a ficha da conta, com lotações ativas, sem devolver o model" do
+    pessoa.update!(cpf: "52998224725", celular: "96991234567", data_nascimento: Date.new(1990, 3, 2), sexo: "feminino")
+    pessoa.create_vinculo!(tipo_vinculo: create(:rh_tipo_vinculo, nome: "Estatutário"), cargo: create(:rh_cargo, nome: "Analista"), data_inicio: Date.new(2020, 1, 15))
+    create(:rh_lotacao, pessoa: pessoa, unidade: nuinfo, funcao: create(:rh_funcao, nome: "Técnico"))
+    user.update!(last_sign_in_at: Time.zone.local(2026, 12, 4, 9, 0))
+
+    ficha = described_class.ficha_da_conta(user)
+
+    expect(ficha).to have_attributes(tem_ficha: true, cpf: "52998224725", sexo: "Feminino", vinculo: "ESTATUTÁRIO", cargo: "ANALISTA")
+    expect(ficha.lotacoes.map { |lotacao| lotacao.unidade.sigla }).to eq([ "NUINFO" ])
+    expect(described_class.ficha_da_conta(create(:user)).tem_ficha).to be(false)
+    expect(described_class.ficha_da_conta(nil)).to be_nil
+  end
+
   it "devolve vazio para conta sem pessoa ou sem lotação" do
     expect(described_class.lotacoes_ativas(user)).to eq([])
     expect(described_class.unidade_atual(nil)).to be_nil

@@ -25,6 +25,7 @@ namespace :equipamentos do
     member do
       get :cancelamento
       patch :cancelar
+      get :cautela_de_devolucao
     end
   end
   # Minha área: o que tenho para receber, o que está comigo emprestado e as devoluções para eu receber.
@@ -37,6 +38,7 @@ namespace :equipamentos do
       patch :devolver
       get :recebimento_da_devolucao
       patch :receber_devolucao
+      get :cautela_de_devolucao
     end
   end
   get "opcoes/unidades", to: "opcoes#unidades", as: :opcoes_de_unidades, defaults: { format: :json }

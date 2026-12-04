@@ -5,9 +5,14 @@
       <div class="min-w-0">
         <p class="font-semibold text-[var(--text-primary)]"><%= linha.item.nome %></p>
         <p class="mt-0.5 text-xs text-[var(--text-muted)]"><%= linha.item.identificacao %><%= " · kit #{linha.item.identificacao_kit}" if linha.item.no_kit? %></p>
+        <% if linha.observacao_da_entrega.present? %><p class="mt-0.5 text-xs text-[var(--text-secondary)]">Na entrega: <%= linha.observacao_da_entrega %></p><% end %>
+        <% if linha.fotos_da_entrega.attached? %><p class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><% linha.fotos_da_entrega.each do |foto| %><%= link_do_arquivo(foto) %><% end %></p><% end %>
         <% if linha.recebido_em %><p class="mt-0.5 text-xs text-[var(--text-muted)]">Recebido em <%= l(linha.recebido_em, format: "%d/%m/%Y %H:%M") %></p><% end %>
         <% if linha.devolucao_pendente? %><p class="mt-0.5 text-xs text-[var(--text-muted)]">Devolução aguardando <%= linha.devolver_para_nome %> desde <%= l(linha.devolucao_pedida_em, format: "%d/%m/%Y %H:%M") %></p><% end %>
-        <% if linha.devolvido? %><p class="mt-0.5 text-xs text-[var(--text-muted)]">Devolvido em <%= l(linha.devolvido_em, format: "%d/%m/%Y %H:%M") %>, recebido por <%= linha.devolucao_recebida_por&.nome %><%= ". Observação: #{linha.observacao_da_devolucao}" if linha.observacao_da_devolucao.present? %></p><% end %>
+        <% if linha.devolvido? %>
+          <p class="mt-0.5 text-xs text-[var(--text-muted)]">Devolvido em <%= l(linha.devolvido_em, format: "%d/%m/%Y %H:%M") %>, recebido por <%= linha.devolucao_recebida_por&.nome %><%= ". #{linha.nome_da_condicao}" if linha.nome_da_condicao %><%= ". Observação: #{linha.observacao_da_devolucao}" if linha.observacao_da_devolucao.present? %></p>
+          <% if linha.fotos_da_devolucao.attached? %><p class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><% linha.fotos_da_devolucao.each do |foto| %><%= link_do_arquivo(foto) %><% end %></p><% end %>
+        <% end %>
       </div>
       <%= selo_da_linha(linha) %>
     </li>

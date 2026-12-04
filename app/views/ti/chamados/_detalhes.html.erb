@@ -1,5 +1,6 @@
 <%# Miolo do painel "ver chamado": resumo, dados informados e histórico. locals: chamado, valores, eventos,
-    supervisao (bool: lê a conversa mesmo sem participar), convidar_a_finalizar (bool: é o solicitante vendo).
+    supervisao (bool: lê a conversa mesmo sem participar), convidar_a_finalizar (bool: é o solicitante vendo),
+    ficha_do_solicitante (bool: na operação, a ficha do RH fica recolhida no campo Solicitante).
     As ações ficam na linha da lista; a exceção, pedida pelo Josue, é o convite para finalizar o chamado concluído. %>
 <% titulo = "text-sm font-semibold text-[var(--text-primary)]" %>
 <% caixa = "rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]" %>
@@ -30,10 +31,14 @@
   <% if chamado.aguardando_solicitante? && chamado.nota_triagem.present? %>
     <p class="rounded-xl bg-[var(--warning-surface)] px-4 py-3 text-sm text-[var(--warning-text)]" id="pedido_de_ajuste">A TI pediu um ajuste ao solicitante: <%= chamado.nota_triagem %></p>
   <% end %>
-  <dl class="grid gap-3 sm:grid-cols-2">
+  <dl class="grid items-start gap-3 sm:grid-cols-2">
     <% detalhe.call("Aberto em", l(chamado.aberto_em, format: "%d/%m/%Y %H:%M")) %>
     <% detalhe.call("Prioridade", chamado.nome_da_prioridade) %>
-    <% detalhe.call("Solicitante", chamado.solicitante_nome) %>
+    <% if local_assigns[:ficha_do_solicitante] %>
+      <%= render "ti/chamados/ficha_do_solicitante", chamado: chamado, caixa: caixa %>
+    <% else %>
+      <% detalhe.call("Solicitante", chamado.solicitante_nome) %>
+    <% end %>
     <% detalhe.call("Unidade", chamado.unidade_nome) %>
     <% if chamado.aberto_por %><% detalhe.call("Aberto por", "#{chamado.aberto_por.nome} (em nome do solicitante)") %><% end %>
     <% detalhe.call("Responsável", chamado.responsavel&.nome || "Ainda sem responsável") %>

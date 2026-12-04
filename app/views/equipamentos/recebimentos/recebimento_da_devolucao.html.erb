@@ -6,8 +6,8 @@
 
 <%= render layout: "compartilhado/painel_formulario",
       locals: { sobretitulo: "#{@envio.nome_do_tipo} #{@envio.codigo}", titulo: "Receber devolução", voltar: volta, largo: true, rodape: rodape,
-                descricao: "#{@envio.responsavel_nome} (#{@envio.destino_nome}) está devolvendo para #{@envio.origem_nome}. Confira os equipamentos com o termo aceito e confirme." } do %>
-  <%= form_with url: receber_devolucao_equipamentos_recebimento_path(@envio), method: :patch, id: "formulario_recebimento", class: "space-y-5" do %>
+                descricao: "#{@envio.responsavel_nome} (#{@envio.destino_nome}) está devolvendo para #{@envio.origem_nome}. Dê o ok em cada equipamento, ou registre o que não voltou como saiu." } do %>
+  <%= form_with url: receber_devolucao_equipamentos_recebimento_path(@envio), method: :patch, multipart: true, id: "formulario_recebimento", class: "space-y-5" do %>
     <%= hidden_field_tag :voltar, params[:voltar], id: nil %>
     <% if @erro.present? %>
       <%= render "compartilhado/faixa_aviso", tom: :erro, embutida: true, mensagem: @erro %>
@@ -15,26 +15,38 @@
     <% if em_nome.any? %>
       <p class="rounded-xl bg-[var(--warning-surface)] px-4 py-3 text-sm text-[var(--warning-text)]">Você está recebendo como administrador, em nome de <%= em_nome.to_sentence %>. Isso fica registrado no histórico de cada equipamento.</p>
     <% end %>
-    <div class="space-y-2">
+    <div class="space-y-3" id="equipamentos_devolvidos">
       <p class="text-sm font-semibold text-[var(--text-primary)]">Equipamentos devolvidos (<%= voltando.size %>)</p>
-      <ul class="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]" id="equipamentos_devolvidos">
-        <% voltando.each do |linha| %>
-          <li class="px-4 py-2.5 text-sm">
-            <p class="font-semibold text-[var(--text-primary)]"><%= linha.item.nome %></p>
-            <p class="mt-0.5 text-xs text-[var(--text-muted)]"><%= linha.item.identificacao %> · devolução iniciada em <%= l(linha.devolucao_pedida_em, format: "%d/%m/%Y %H:%M") %></p>
-          </li>
-        <% end %>
-      </ul>
+      <% voltando.each do |linha| %>
+        <% escolhida = params.dig(:linhas, linha.id.to_s, :condicao) %>
+        <fieldset class="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-4 py-3" data-controller="ressalva">
+          <legend class="px-1 text-sm font-semibold text-[var(--text-primary)]"><%= linha.item.nome %></legend>
+          <p class="text-xs text-[var(--text-muted)]"><%= linha.item.identificacao %> · devolução iniciada em <%= l(linha.devolucao_pedida_em, format: "%d/%m/%Y %H:%M") %></p>
+          <p class="text-sm text-[var(--text-secondary)]">Na entrega: <%= linha.observacao_da_entrega.presence || "nada informado além do estado aparente." %></p>
+          <% if linha.fotos_da_entrega.attached? %>
+            <p class="flex flex-wrap gap-x-3 gap-y-1 text-sm"><span class="text-[var(--text-muted)]">Fotos da entrega:</span> <% linha.fotos_da_entrega.each do |foto| %><%= link_do_arquivo(foto) %><% end %></p>
+          <% end %>
+          <div class="flex flex-wrap gap-4 text-sm">
+            <label class="inline-flex items-center gap-2"><%= radio_button_tag "linhas[#{linha.id}][condicao]", "ok", escolhida == "ok", required: true, data: { action: "ressalva#exigir" }, class: "h-4 w-4" %> Voltou em ordem</label>
+            <label class="inline-flex items-center gap-2"><%= radio_button_tag "linhas[#{linha.id}][condicao]", "com_ressalva", escolhida == "com_ressalva", data: { action: "ressalva#exigir" }, class: "h-4 w-4" %> Com ressalva</label>
+          </div>
+          <div class="space-y-1.5">
+            <label for="linha_obs_<%= linha.id %>" class="text-sm font-medium text-[var(--text-secondary)]">O que não voltou como saiu</label>
+            <%= text_area_tag "linhas[#{linha.id}][observacao]", params.dig(:linhas, linha.id.to_s, :observacao), id: "linha_obs_#{linha.id}", rows: 2, maxlength: 1000,
+                  placeholder: "Ex.: devolveu sem a fonte; tela quebrada.", data: { ressalva_target: "texto" },
+                  class: "min-h-16 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--filter-field-bg)] px-4 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-strong)]" %>
+            <p class="text-xs text-[var(--text-muted)]">Obrigatório quando marcar com ressalva.</p>
+          </div>
+          <div class="space-y-1.5">
+            <p class="text-sm font-medium text-[var(--text-secondary)]">Fotos da devolução</p>
+            <%= render "compartilhado/botao_fotos", id: "linha_fotos_#{linha.id}", nome: "linhas[#{linha.id}][fotos][]" %>
+          </div>
+        </fieldset>
+      <% end %>
     </div>
-    <details class="rounded-xl border border-[var(--border-subtle)]" open>
-      <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">Termo aceito por <%= @envio.responsavel_nome %><%= " em #{l(@envio.aceita_em, format: '%d/%m/%Y %H:%M')}" if @envio.aceita? %></summary>
+    <details class="rounded-xl border border-[var(--border-subtle)]">
+      <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">Cautela de empréstimo aceita por <%= @envio.responsavel_nome %><%= " em #{l(@envio.aceita_em, format: '%d/%m/%Y %H:%M')}" if @envio.aceita? %></summary>
       <p id="texto_do_termo" class="whitespace-pre-line border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-4 py-4 text-sm leading-6 text-[var(--text-primary)]"><%= @envio.termo %></p>
     </details>
-    <div class="space-y-1.5">
-      <label for="observacao" class="text-sm font-medium text-[var(--text-secondary)]">Observação</label>
-      <%= text_area_tag :observacao, params[:observacao], rows: 3, maxlength: 1000, placeholder: "Ex.: devolvido sem o cabo de força; tela com risco.",
-            class: "min-h-24 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--filter-field-bg)] px-4 py-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-strong)]" %>
-      <p class="text-xs text-[var(--text-muted)]">Opcional. Fica no histórico de cada equipamento.</p>
-    </div>
   <% end %>
 <% end %>

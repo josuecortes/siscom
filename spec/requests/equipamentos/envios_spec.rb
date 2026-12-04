@@ -153,7 +153,7 @@ RSpec.describe "Equipamentos: envios, recebimentos e histórico" do
       expect(abas.to_h.values_at("Recebidos e não recebidos", "Comigo para devolver", "Devolvidos")).to eq(%w[1 0 1])
       expect(response.body).to include("Devolvido", "Recebido de volta por GESTOR DO NUINFO. Observação: Tudo certo", "Ver o termo aceito")
       get termo_equipamentos_recebimento_path(envio, voltar: "devolvidos"), headers: painel
-      expect(response.body).to include("TERMO DE RESPONSABILIDADE", "Fechar")
+      expect(response.body).to include("CAUTELA DE EMPRÉSTIMO", "Fechar")
     end
 
     it "com busca, as abas dão lugar à aba Resultado, com tudo o que é da pessoa e as ações na linha" do
@@ -203,11 +203,11 @@ RSpec.describe "Equipamentos: envios, recebimentos e histórico" do
       get equipamentos_recebimentos_path
       expect(response.body).to include("Abra o termo de responsabilidade, leia e aceite", "Abrir o termo")
       get termo_equipamentos_recebimento_path(envio), headers: painel
-      expect(response.body).to include("TERMO DE RESPONSABILIDADE", "Li e aceito o termo", "patrimônio PAT001")
+      expect(response.body).to include("CAUTELA DE EMPRÉSTIMO", "Li e aceito o termo", "patrimônio PAT001")
       patch aceitar_equipamentos_recebimento_path(envio)
       expect(monitor.reload).to have_attributes(situacao: "emprestado", posse_rh_unidade_id: asjur.id, rh_unidade_id: nuinfo.id)
       get equipamentos_recebimentos_path(aba: "comigo")
-      expect(response.body).to include("1 empréstimo(s) ou cautela(s) com 2 equipamento(s) sob a sua responsabilidade", "Devolver", "Ver o termo")
+      expect(response.body).to include("1 empréstimo(s) com 2 equipamento(s) sob a sua responsabilidade", "Devolver", "Ver o termo")
     end
 
     it "devolve indicando alguém da unidade de origem, e pode trocar a pessoa enquanto ninguém recebeu" do
@@ -238,10 +238,25 @@ RSpec.describe "Equipamentos: envios, recebimentos e histórico" do
       get equipamentos_recebimentos_path
       expect(response.body).to include("Receber a devolução", "MARIA OLIVEIRA (ASJUR - ASSESSORIA JURÍDICA) está devolvendo 2 equipamento(s)")
       get recebimento_da_devolucao_equipamentos_recebimento_path(envio), headers: painel
-      expect(response.body).to include("Termo aceito por MARIA OLIVEIRA", "TERMO DE RESPONSABILIDADE", "Confirmar o recebimento")
+      expect(response.body).to include("Cautela de empréstimo aceita por MARIA OLIVEIRA", "CAUTELA DE EMPRÉSTIMO", "Voltou em ordem", "Confirmar o recebimento")
       patch receber_devolucao_equipamentos_recebimento_path(envio), params: { observacao: "Sem o cabo de força" }
       expect(monitor.reload).to have_attributes(situacao: "disponivel", posse_rh_unidade_id: nil)
       expect([ envio.reload.status, envio.itens.map(&:observacao_da_devolucao).uniq ]).to eq([ "concluida", [ "Sem o cabo de força" ] ])
+    end
+
+    it "depois da devolução, quem devolveu imprime a cautela em PDF" do
+      envio = emprestar(itens: [ monitor ]).tap do |novo|
+        Equipamentos::Envios::Operar.call(envio: novo, acao: "aceitar", ator: maria)
+        Equipamentos::Envios::Operar.call(envio: novo.reload, acao: "devolver", ator: maria, para_id: gestor.id)
+        Equipamentos::Envios::Operar.call(envio: novo.reload, acao: "receber_devolucao", ator: gestor, observacao: "Sem a fonte")
+      end
+      sign_in maria
+
+      get cautela_de_devolucao_equipamentos_recebimento_path(envio)
+
+      texto = response.body.scan(/<([0-9A-Fa-f]+)>/).flatten.map { |hex| [ hex ].pack("H*").force_encoding("Windows-1252").encode("UTF-8") }.join
+      expect(response.media_type).to eq("application/pdf")
+      expect(texto).to include("MARIA OLIVEIRA", "Sem a fonte", envio.codigo)
     end
 
     it "ninguém mexe no envio dos outros" do
@@ -284,16 +299,27 @@ RSpec.describe "Equipamentos: envios, recebimentos e histórico" do
   describe "empréstimos e cautelas" do
     before { sign_in gestor }
 
-    it "pede o tipo e a devolução prevista" do
+    it "o campo de foto dos equipamentos não marcados não entra no envio" do
       get new_equipamentos_emprestimo_path, headers: painel
-      expect(response.body).to include("Novo empréstimo ou cautela", "Devolução prevista *", "Cautela")
-      post equipamentos_emprestimos_path, params: { envio: { tipo: "cautela", origem_id: nuinfo.id, destino_id: asjur.id, responsavel_id: maria.id, item_ids: [ monitor.id ] } }
+      fotos = pagina.css("input[type=file]")
+
+      expect(fotos).not_to be_empty
+      expect(fotos).to all(satisfy { |campo| campo["disabled"] == "disabled" })
+      expect(pagina.css("textarea[id^='envio_obs_']")).to all(satisfy { |campo| campo["disabled"].nil? })
+    end
+
+    it "pede a devolução prevista e a condição de cada equipamento; a cautela é o termo do empréstimo" do
+      get new_equipamentos_emprestimo_path, headers: painel
+      expect(response.body).to include("Novo empréstimo", "Devolução prevista *", "Como está este equipamento", "Fotos da entrega", "Adicionar fotos")
+      expect(response.body).not_to include("envio_tipo")
+      post equipamentos_emprestimos_path, params: { envio: { origem_id: nuinfo.id, destino_id: asjur.id, responsavel_id: maria.id, item_ids: [ monitor.id ] } }
       expect(erro).to include("Data prevista de devolução deve ser preenchida")
-      post equipamentos_emprestimos_path, params: { envio: { tipo: "cautela", origem_id: nuinfo.id, destino_id: asjur.id, responsavel_id: maria.id, item_ids: [ monitor.id ],
-                                                             previsao_devolucao: I18n.l(5.days.from_now.to_date) } }
+      post equipamentos_emprestimos_path, params: { envio: { origem_id: nuinfo.id, destino_id: asjur.id, responsavel_id: maria.id, item_ids: [ monitor.id ],
+                                                             previsao_devolucao: I18n.l(5.days.from_now.to_date), observacoes: { monitor.id.to_s => "Tela riscada; vai com fonte." } } }
 
       envio = Equipamentos::Movimentacao.sole
-      expect(envio).to have_attributes(tipo: "cautela", codigo: "EM-#{format('%06d', envio.id)}", previsao_devolucao: 5.days.from_now.to_date)
+      expect(envio).to have_attributes(tipo: "emprestimo", codigo: "EM-#{format('%06d', envio.id)}", previsao_devolucao: 5.days.from_now.to_date)
+      expect(envio.itens.sole.observacao_da_entrega).to eq("Tela riscada; vai com fonte.")
     end
 
     it "mostra com quem está, há quantos dias e o atraso em vermelho; não se mistura com as movimentações" do

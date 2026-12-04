@@ -57,8 +57,15 @@ module Equipamentos
     end
 
     def receber_devolucao
-      responder Equipamentos::Envios::Operar.call(envio: @envio, acao: "receber_devolucao", ator: current_user, observacao: params[:observacao]), :recebimento_da_devolucao,
+      responder Equipamentos::Envios::Operar.call(envio: @envio, acao: "receber_devolucao", ator: current_user, observacao: params[:observacao], conferencia: conferencia_da_devolucao), :recebimento_da_devolucao,
                 "Devolução recebida: o equipamento voltou para a unidade."
+    end
+
+    def cautela_de_devolucao
+      return head :not_found unless @envio.emprestimo? && @envio.itens.any?(&:devolvido?)
+
+      pdf = Equipamentos::Envios::CautelaDeDevolucao.gerar(envio: @envio, gerado_por: current_user)
+      send_data pdf, filename: "cautela-devolucao-#{@envio.codigo}.pdf", type: "application/pdf", disposition: "inline"
     end
 
     private
@@ -104,6 +111,13 @@ module Equipamentos
       return @envio.emprestimo? ? equipamentos_emprestimos_path : equipamentos_movimentacoes_path if params[:voltar] == "lista"
 
       equipamentos_recebimentos_path(aba: params[:voltar].presence_in(ABAS.keys - [ "receber" ]))
+    end
+
+    def conferencia_da_devolucao
+      bruto = params[:linhas]
+      return nil unless bruto.respond_to?(:each_pair)
+
+      bruto.each_pair.to_h { |id, dados| [ id.to_s, { condicao: dados[:condicao].to_s, observacao: dados[:observacao].to_s, fotos: Array(dados[:fotos]) } ] }
     end
 
     def operar(acao, aviso, **outros)

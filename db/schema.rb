@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_07_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_170000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -388,6 +388,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_07_100000) do
     t.bigint "legacy_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "observacao_da_entrega"
+    t.string "condicao_da_devolucao"
     t.index ["cancelado_por_id"], name: "index_equipamentos_itens_movimentacao_on_cancelado_por_id"
     t.index ["devolucao_recebida_por_id"], name: "idx_on_devolucao_recebida_por_id_14e7f8ccab"
     t.index ["devolver_para_id"], name: "index_equipamentos_itens_movimentacao_on_devolver_para_id"

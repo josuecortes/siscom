@@ -1,0 +1,63 @@
+<%# Campo Solicitante com a ficha do RH recolhida. locals: chamado, caixa %>
+<% ficha = Rh::Api.ficha_da_conta(chamado.solicitante) %>
+<% conta = chamado.solicitante %>
+<% linha = ->(rotulo, valor) do %>
+  <div>
+    <dt class="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]"><%= rotulo %></dt>
+    <dd class="mt-1 break-words text-sm text-[var(--text-primary)]"><%= valor.presence || "Não informado" %></dd>
+  </div>
+<% end %>
+<div class="<%= caixa %> px-4 py-3" <% if ficha %>data-controller="recolher"<% end %>>
+  <div class="flex items-start justify-between gap-2">
+    <div class="min-w-0">
+      <dt class="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">Solicitante</dt>
+      <dd class="mt-1 break-words text-sm text-[var(--text-primary)]"><%= chamado.solicitante_nome %></dd>
+    </div>
+    <% if ficha %>
+      <button type="button" data-recolher-target="botao" data-action="recolher#alternar" aria-expanded="false"
+              aria-controls="ficha_do_solicitante_<%= chamado.id %>" title="Ver a ficha" aria-label="Ver a ficha do solicitante"
+              class="group inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)]">
+        <span class="inline-flex transition-transform group-aria-expanded:rotate-180"><%= icone(:chevron_right, classe: "h-4 w-4 rotate-90") %></span>
+      </button>
+    <% end %>
+  </div>
+  <% if ficha %>
+    <div id="ficha_do_solicitante_<%= chamado.id %>" data-recolher-target="bloco" class="hidden">
+      <div class="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-3">
+        <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">Ficha no RH</p>
+        <% if ficha.tem_ficha %>
+          <% linha.call("E-mail", ficha.email) %>
+          <% if conta && ficha.email.present? && conta.email.present? && ficha.email.casecmp(conta.email) != 0 %>
+            <% linha.call("Conta", "#{conta.email} · #{conta.ativo? ? 'ativa' : 'inativa'}") %>
+          <% end %>
+          <% linha.call("CPF", formatar_cpf(ficha.cpf)) %>
+          <% linha.call("Celular", formatar_telefone(ficha.celular)) %>
+          <% linha.call("Nascimento", DataBr.formatar(ficha.nascimento)) %>
+          <% linha.call("Sexo", ficha.sexo) %>
+          <% linha.call("Último acesso", (l(ficha.ultimo_acesso, format: "%d/%m/%Y %H:%M") if ficha.ultimo_acesso)) %>
+          <% linha.call("Vínculo", ficha.vinculo) %>
+          <% linha.call("Cargo", ficha.cargo) %>
+          <div class="pt-1">
+            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">Lotações ativas</p>
+            <% if ficha.lotacoes.any? %>
+              <ul class="mt-1 space-y-1">
+                <% ficha.lotacoes.each do |lotacao| %>
+                  <li class="text-sm text-[var(--text-primary)]">
+                    <%= lotacao.unidade.sigla_e_nome %>
+                    <span class="text-[var(--text-secondary)]">· <%= lotacao.funcao %> · desde <%= DataBr.formatar(lotacao.data_inicio) %></span>
+                  </li>
+                <% end %>
+              </ul>
+            <% else %>
+              <p class="mt-1 text-sm text-[var(--text-secondary)]">Nenhuma lotação ativa.</p>
+            <% end %>
+          </div>
+        <% else %>
+          <p class="text-sm text-[var(--text-secondary)]">Esta conta não tem ficha no RH.</p>
+          <% linha.call("E-mail", conta&.email) %>
+          <% linha.call("Último acesso", (l(ficha.ultimo_acesso, format: "%d/%m/%Y %H:%M") if ficha.ultimo_acesso)) %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</div>

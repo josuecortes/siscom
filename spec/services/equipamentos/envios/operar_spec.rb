@@ -101,7 +101,7 @@ RSpec.describe Equipamentos::Envios::Operar do
 
       expect(monitor.reload).to have_attributes(rh_unidade_id: nuinfo.id, situacao: "emprestado", posse_rh_unidade_id: asjur.id, posse_unidade_nome: "ASJUR - ASSESSORIA JURÍDICA")
       expect(envio.reload).to have_attributes(codigo: start_with("EM-"), status: "em_andamento", aceita_em: be_present)
-      expect(envio.termo).to include("Eu, MARIA OLIVEIRA, lotado(a) em ASJUR - ASSESSORIA JURÍDICA", "recebi de GESTOR DO NUINFO", "a título de cautela", "patrimônio PAT001",
+      expect(envio.termo).to include("CAUTELA DE EMPRÉSTIMO", "Eu, MARIA OLIVEIRA, lotado(a) em ASJUR - ASSESSORIA JURÍDICA", "recebi de GESTOR DO NUINFO", "patrimônio PAT001",
                                      "até #{I18n.l(previsao)}")
       expect([ Equipamentos::Acesso.itens_visiveis(gestor), Equipamentos::Acesso.itens_visiveis(outro_gestor) ].map { |itens| itens.exists?(id: monitor.id) }).to eq([ true, true ])
     end
@@ -154,6 +154,19 @@ RSpec.describe Equipamentos::Envios::Operar do
       expect(envio.itens.sole).to have_attributes(status: "devolucao_pendente", devolver_para: pedro)
       expect(operar(envio, "receber_devolucao", gestor)).to be_falha
       expect(operar(envio, "receber_devolucao", pedro)).to be_sucesso
+    end
+
+    it "na devolução, cada equipamento diz se voltou em ordem; a ressalva pede a descrição" do
+      envio = emprestar.objeto
+      operar(envio, "aceitar", maria)
+      operar(envio, "devolver", maria, para_id: gestor.id)
+      linha = envio.itens.sole
+      recusa = operar(envio, "receber_devolucao", gestor, conferencia: { linha.id.to_s => { condicao: "com_ressalva", observacao: " " } })
+
+      operar(envio, "receber_devolucao", gestor, conferencia: { linha.id.to_s => { condicao: "com_ressalva", observacao: "Sem a fonte." } })
+
+      expect(recusa.mensagem_de_erro).to include("Descreva o que não voltou em ordem")
+      expect(envio.reload.itens.sole).to have_attributes(condicao_da_devolucao: "com_ressalva", observacao_da_devolucao: "Sem a fonte.")
     end
 
     it "conta os dias emprestado e os dias de atraso" do

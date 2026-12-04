@@ -6,6 +6,8 @@ module Rh
       def sigla_e_nome = [ sigla, nome ].compact.join(" - ")
     end
     Lotacao = Data.define(:id, :unidade, :funcao, :data_inicio)
+    # Ficha enxuta da conta, para outro módulo mostrar sem carregar o model do RH.
+    Ficha = Data.define(:tem_ficha, :email, :cpf, :celular, :nascimento, :sexo, :ultimo_acesso, :vinculo, :cargo, :lotacoes)
 
     module_function
 
@@ -19,6 +21,17 @@ module Rh
     end
 
     def lotacao_atual(user) = lotacoes_ativas(user).first
+
+    # Dados da ficha da pessoa ligada à conta (e-mail, CPF, lotações ativas etc.). Nil se não há conta.
+    def ficha_da_conta(user)
+      return unless user
+
+      pessoa = Rh::Pessoa.includes(vinculo: [ :tipo_vinculo, :cargo ]).find_by(user_id: user.id)
+      Ficha.new(tem_ficha: pessoa.present?, email: pessoa&.email, cpf: pessoa&.cpf, celular: pessoa&.celular,
+                nascimento: pessoa&.data_nascimento, sexo: (Rh::Pessoa::SEXOS[pessoa.sexo] if pessoa),
+                ultimo_acesso: user.last_sign_in_at, vinculo: pessoa&.vinculo&.tipo_vinculo&.nome,
+                cargo: pessoa&.vinculo&.cargo&.nome, lotacoes: lotacoes_ativas(user))
+    end
 
     def unidade_atual(user) = lotacao_atual(user)&.unidade
 

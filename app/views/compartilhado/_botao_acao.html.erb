@@ -17,6 +17,11 @@
                              confirmacao_rotulo: confirmar[:rotulo] || titulo, confirmacao_tom: confirmar[:tom] || "perigo" } : {}) do %>
     <%= icone(icone) %>
   <% end %>
+<% elsif local_assigns[:nova_aba] %>
+  <%= link_to caminho, title: titulo, aria: { label: titulo }, target: "_blank", rel: "noopener", class: "#{classe} hover:bg-[var(--surface-subtle)]",
+        data: { turbo: false } do %>
+    <%= icone(icone) %>
+  <% end %>
 <% else %>
   <%= link_to caminho, title: titulo, aria: { label: titulo }, class: "#{classe} hover:bg-[var(--surface-subtle)]",
         data: { turbo_frame: quadro } do %>

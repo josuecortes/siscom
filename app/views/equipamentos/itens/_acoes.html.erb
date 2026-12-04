@@ -12,6 +12,6 @@
     <%= render "compartilhado/botao_acao", titulo: "Movimentar para outra unidade", icone: :send, caminho: new_equipamentos_movimentacao_path(origem_id: item.rh_unidade_id, item_ids: [ item.id ]), quadro: "painel" %>
   <% end %>
   <% if minha && item.livre? && pode?(Equipamentos::Acesso::EMPRESTAR) %>
-    <%= render "compartilhado/botao_acao", titulo: "Emprestar ou cautelar", icone: :clock, caminho: new_equipamentos_emprestimo_path(origem_id: item.rh_unidade_id, item_ids: [ item.id ]), quadro: "painel" %>
+    <%= render "compartilhado/botao_acao", titulo: "Emprestar", icone: :clock, caminho: new_equipamentos_emprestimo_path(origem_id: item.rh_unidade_id, item_ids: [ item.id ]), quadro: "painel" %>
   <% end %>
 </div>

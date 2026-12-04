@@ -10,7 +10,7 @@
   <% end %>
 <% end %>
 <%= render layout: "compartilhado/painel_formulario",
-      locals: { sobretitulo: (emprestimo? ? "Empréstimos e cautelas" : "Movimentações"), titulo: "#{@envio.nome_do_tipo} #{@envio.codigo}", voltar: caminho_da_lista, largo: true,
+      locals: { sobretitulo: (emprestimo? ? "Empréstimos" : "Movimentações"), titulo: "#{@envio.nome_do_tipo} #{@envio.codigo}", voltar: caminho_da_lista, largo: true,
                 rodape: render("compartilhado/rodape_fechar") } do %>
   <section class="space-y-3" id="resumo_do_envio">
     <div class="flex flex-wrap items-center justify-end gap-2"><%= selo_de_atraso(@envio) %><%= selo_do_envio(@envio) %></div>
@@ -21,7 +21,7 @@
       <% detalhe.call("Enviado por", "#{@envio.criada_por_nome}, em #{l(@envio.created_at, format: '%d/%m/%Y %H:%M')}") %>
       <% if @envio.emprestimo? %>
         <% detalhe.call("Devolução prevista", l(@envio.previsao_devolucao)) %>
-        <% detalhe.call("Termo", (@envio.aceita? ? "Aceito em #{l(@envio.aceita_em, format: '%d/%m/%Y %H:%M')} · #{@envio.dias_emprestado} dia(s) emprestado" : "Aguardando o aceite de #{@envio.responsavel_nome}")) %>
+        <% detalhe.call("Cautela", (@envio.aceita? ? "Aceita em #{l(@envio.aceita_em, format: '%d/%m/%Y %H:%M')} · #{@envio.dias_emprestado} dia(s) emprestado" : "Aguardando o aceite de #{@envio.responsavel_nome}")) %>
       <% end %>
       <% detalhe.call("Observação", @envio.descricao) %>
     </dl>
@@ -32,7 +32,13 @@
   </section>
   <% if @envio.termo.present? %>
     <section class="space-y-2" id="termo_do_envio">
-      <h3 class="<%= titulo %>">Termo de responsabilidade aceito</h3>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="<%= titulo %>">Cautela de empréstimo aceita</h3>
+        <% if @envio.itens.any?(&:devolvido?) %>
+          <%= link_to "Imprimir cautela de devolução", cautela_de_devolucao_equipamentos_emprestimo_path(@envio), target: "_blank", rel: "noopener",
+                data: { turbo: false }, class: "inline-flex h-9 items-center rounded-md bg-[var(--accent-strong)] px-3 text-sm font-semibold text-white hover:bg-[var(--accent-stronger)]" %>
+        <% end %>
+      </div>
       <p class="<%= caixa %> whitespace-pre-line px-4 py-3 text-sm leading-6 text-[var(--text-primary)]"><%= @envio.termo %></p>
     </section>
   <% end %>

@@ -10,7 +10,7 @@ module Equipamentos
     class Criar
       def self.call(...) = new(...).call
 
-      def initialize(tipo:, origem_id:, destino_id:, responsavel_id:, item_ids:, criada_por:, descricao: nil, previsao_devolucao: nil)
+      def initialize(tipo:, origem_id:, destino_id:, responsavel_id:, item_ids:, criada_por:, descricao: nil, previsao_devolucao: nil, observacoes: {}, fotos: {})
         @tipo = Equipamentos::Movimentacao::TIPOS.key?(tipo.to_s) ? tipo.to_s : "movimentacao"
         @origem = Rh::Api.unidade(origem_id)
         @destino = Rh::Api.unidade(destino_id)
@@ -19,6 +19,8 @@ module Equipamentos
         @criada_por = criada_por
         @descricao = descricao.to_s.squish.presence
         @previsao = DataBr.interpretar(previsao_devolucao)
+        @observacoes = observacoes.to_h
+        @fotos = fotos.to_h
       end
 
       def call
@@ -32,7 +34,8 @@ module Equipamentos
             item.lock!
             raise ActiveRecord::RecordNotUnique, "equipamento em outro envio" unless item.reload.livre?
 
-            @envio.itens.create!(item: item, status: "pendente")
+            linha = @envio.itens.create!(item: item, status: "pendente", observacao_da_entrega: observacao_de(item))
+            Fotos.anexar(linha, :fotos_da_entrega, fotos_de(item)) if emprestimo?
             item.update!(situacao: "em_movimentacao")
             item.registrar_evento((emprestimo? ? "emprestimo_criado" : "movimentacao_criada"), @criada_por,
                                   "#{@envio.nome_do_tipo} #{@envio.codigo}: de #{@origem.sigla_e_nome} para #{@destino.sigla_e_nome}, aos cuidados de #{@responsavel.nome}." \
@@ -72,8 +75,15 @@ module Equipamentos
         return "Data prevista de devolução deve ser preenchida (dd/mm/aaaa)." if emprestimo? && @previsao.nil?
         return "A data prevista de devolução não pode estar no passado." if emprestimo? && @previsao < Date.current
 
+        erro = (Fotos.recusa(fotos_de_todos) if emprestimo?)
+        return erro if erro
+
         recusa_dos_itens
       end
+
+      def observacao_de(item) = (@observacoes[item.id.to_s] || @observacoes[item.id]).to_s.squish.presence
+      def fotos_de(item) = @fotos[item.id.to_s] || @fotos[item.id]
+      def fotos_de_todos = @item_ids.flat_map { |id| Array(@fotos[id.to_s] || @fotos[id]) }
 
       def recusa_dos_itens
         return "Um dos equipamentos escolhidos não existe mais." unless itens.size == @item_ids.size

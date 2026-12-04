@@ -120,6 +120,21 @@ RSpec.describe "TI: operação" do
       expect(Nokogiri::HTML(response.body).at_css("th[aria-sort]")["aria-sort"]).to eq("descending")
     end
 
+    it "no ver, a ficha do solicitante vem recolhida dentro do campo Solicitante" do
+      pessoa = create(:rh_pessoa, user: maria, cpf: "52998224725", celular: "96991234567", data_nascimento: Date.new(1990, 3, 2), sexo: "feminino")
+      pessoa.create_vinculo!(tipo_vinculo: create(:rh_tipo_vinculo, nome: "Estatutário"), cargo: create(:rh_cargo, nome: "Analista"), data_inicio: Date.new(2020, 1, 15))
+      create(:rh_lotacao, pessoa: pessoa, funcao: create(:rh_funcao, nome: "Diretora"), unidade: create(:rh_unidade, nome: "Escola Silvio Camilo", sigla: "ESC"))
+      maria.update!(last_sign_in_at: Time.zone.local(2026, 12, 4, 9, 0))
+
+      ver_no_painel ti_operacao_path(chamado)
+      ficha = Nokogiri::HTML(response.body).at_css("#ficha_do_solicitante_#{chamado.id}")
+
+      expect(ficha["class"]).to include("hidden")
+      expect(ficha.parent["data-controller"]).to eq("recolher")
+      expect(Nokogiri::HTML(response.body).at_css("[aria-controls='ficha_do_solicitante_#{chamado.id}']")["aria-expanded"]).to eq("false")
+      expect(ficha.text).to include("529.982.247-25", "(96) 99123-4567", "02/03/1990", "Feminino", "04/12/2026 09:00", "ESTATUTÁRIO", "ANALISTA", "DIRETORA", "ESC - ESCOLA SILVIO CAMILO")
+    end
+
     it "a linha da lista traz as ações que cabem a ele em cada etapa; ver é só leitura, no painel" do
       acoes_da_linha = -> { Nokogiri::HTML(response.body).css("tbody td:last-child [title]").pluck("title") }
 

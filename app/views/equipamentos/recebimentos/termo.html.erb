@@ -11,7 +11,7 @@
 <% end %>
 
 <%= render layout: "compartilhado/painel_formulario",
-      locals: { sobretitulo: "#{@envio.nome_do_tipo} #{@envio.codigo}", titulo: "Termo de responsabilidade", voltar: volta, largo: true, rodape: rodape,
+      locals: { sobretitulo: "#{@envio.nome_do_tipo} #{@envio.codigo}", titulo: "Cautela de empréstimo", voltar: volta, largo: true, rodape: rodape,
                 descricao: (@envio.aceita? ? "Aceito em #{l(@envio.aceita_em, format: '%d/%m/%Y %H:%M')}." : "Leia com atenção. Ao aceitar, os equipamentos ficam sob a responsabilidade de #{em_nome ? @envio.responsavel_nome : 'você'} até a devolução.") } do %>
   <% if @erro.present? %>
     <%= render "compartilhado/faixa_aviso", tom: :erro, embutida: true, mensagem: @erro %>
